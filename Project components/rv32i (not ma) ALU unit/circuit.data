@@ -1,10 +1,10 @@
 {
   "format": "turing-complete-save",
   "version": 16,
-  "custom_id": 7134282748063841528,
+  "custom_id": 3979459329044099707,
   "unused_u32": 0,
-  "gate": 5591,
-  "delay": 202,
+  "gate": 8590,
+  "delay": 93,
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [7888913511742384166],
