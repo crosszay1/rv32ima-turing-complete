@@ -1,1 +1,6 @@
+.DS_Store
 .DS_STORE
+
+# The game's automatic backups: local noise, never shared.
+circuit_backup_*.data
+*.data.tmp

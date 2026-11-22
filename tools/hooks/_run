@@ -1,0 +1,10 @@
+#!/bin/sh
+# Shared launcher: finds a Python 3 interpreter (python3 on macOS/Linux, python/py on Windows).
+ROOT="$(git rev-parse --show-toplevel)"
+for PY in python3 python py; do
+  if command -v "$PY" >/dev/null 2>&1 && "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>/dev/null; then
+    exec "$PY" "$ROOT/tools/tcsave.py" "$@"
+  fi
+done
+echo "tcsave: Python 3 not found; circuit files were NOT synced" >&2
+exit 1

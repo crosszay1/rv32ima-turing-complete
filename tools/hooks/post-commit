@@ -1,0 +1,4 @@
+#!/bin/sh
+# After a merge conflict, circuit.data holds JSON text; turn it back into a game save.
+"$(dirname "$0")/_run" fix
+exit 0

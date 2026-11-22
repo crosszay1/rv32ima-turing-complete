@@ -1,0 +1,3 @@
+# Turing Complete saves: stored in git as JSON via tools/tcsave.py (run `python3 tools/tcsave.py install`).
+# -text: never touch line endings of the binary; diff/merge=text: diff and merge the JSON.
+circuit.data filter=tcsave diff merge=text -text

@@ -1,0 +1,38 @@
+name: circuits
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Every committed circuit.data must be stored as valid, canonical JSON
+      # (no conflict markers, no raw binary committed by a clone without the filter).
+      - name: Validate stored circuits
+        run: python3 tools/tcsave.py validate
+
+      # Cross-check the built-in Snappy encoder against a reference implementation,
+      # so the save git rebuilds on checkout is guaranteed to load in the game.
+      - name: Cross-check Snappy encoding
+        run: |
+          pip install --quiet cramjam
+          python3 - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, "tools")
+          import cramjam, tcsave
+          files = [f for f in subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+                   if f.endswith("circuit.data")]
+          for f in files:
+              text = subprocess.check_output(["git", "cat-file", "blob", "HEAD:" + f]).decode()
+              payload = tcsave.dict_to_payload(tcsave.json_text_to_dict(text, f))
+              data = tcsave.payload_to_data(payload)
+              assert bytes(cramjam.snappy.decompress_raw(data[1:])) == payload, f
+          print(f"{len(files)} saves decode identically with reference snappy")
+          PY
