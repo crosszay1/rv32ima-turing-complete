@@ -106,6 +106,12 @@
     {"color": 6, "comment": "", "start": [-118, -72], "segments": [[2, 58]]},
     {"color": 10, "comment": "Result bits [63:32]", "start": [-41, -72], "segments": [[4, 68]]},
     {"color": 10, "comment": "", "start": [-41, -77], "segments": [[2, 5]]},
-    {"color": 10, "comment": "", "start": [-113, -72], "segments": [[4, 1]]}
+    {"color": 10, "comment": "", "start": [-113, -72], "segments": [[4, 1]]},
+    {"color": 10, "comment": "", "start": [-41, -67], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -59], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -51], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -43], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -35], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -27], "segments": [[6, 2]]}
   ]
 }
