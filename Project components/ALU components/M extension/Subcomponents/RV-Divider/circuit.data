@@ -8,7 +8,7 @@
   "menu_visible": true,
   "clock_speed": 5000,
   "dependencies": [1887360825788928921, 4454367751417391401],
-  "description": "",
+  "description": "8-bit divider. \n- Takes input A (divident), B (Divisor)\n- Outputs result and remainder\n- If B is zero, output is 255",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",

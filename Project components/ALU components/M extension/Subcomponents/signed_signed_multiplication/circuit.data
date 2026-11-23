@@ -8,7 +8,7 @@
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [2862609128961446379],
-  "description": "",
+  "description": "Multiplies two 32-bit signed integers ",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",
