@@ -8,7 +8,7 @@
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [4775662231800232831],
-  "description": "",
+  "description": "Subtracts B from A and outputs the result",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",

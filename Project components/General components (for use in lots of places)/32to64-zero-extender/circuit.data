@@ -8,7 +8,7 @@
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [],
-  "description": "",
+  "description": "- Takes a 32-bit input\n- Returns input, except with 32 zeros in front\n\nuse case = 32bit unsigned integer --> 64bit\n",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",
