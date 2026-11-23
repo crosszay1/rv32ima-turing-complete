@@ -3,11 +3,11 @@
   "version": 16,
   "custom_id": 611514912512959946,
   "unused_u32": 0,
-  "gate": 61632,
+  "gate": 110528,
   "delay": 1209,
   "menu_visible": true,
   "clock_speed": 10000,
-  "dependencies": [5399491550346306648],
+  "dependencies": [5399491550346306648, 4910744524953238004],
   "description": "The M cpu extension. Unfinished.",
   "unused_u8": 0,
   "architecture_score": 0,
@@ -70,7 +70,9 @@
     {"kind": "mul", "pos": [-116, -82], "rot": 0, "id": 3180135218400263798, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": -9223372036854775808, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "custom", "pos": [-106, -61], "rot": 0, "id": 1830401494652275292, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 5399491550346306648, "custom_word_sizes": []},
     {"kind": "static_indexer", "pos": [-111, -82], "rot": 0, "id": 988527766592065124, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 31, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "static_indexer", "pos": [-111, -72], "rot": 0, "id": 3075160603548474418, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 63, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "static_indexer", "pos": [-111, -72], "rot": 0, "id": 3075160603548474418, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 63, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "custom", "pos": [-106, -55], "rot": 0, "id": 3907047630631737564, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4910744524953238004, "custom_word_sizes": []},
+    {"kind": "static_indexer", "pos": [-111, -65], "rot": 0, "id": 1319997215510858821, "label": "", "custom_string": "32", "settings": [32], "buffer_size": 0, "ui_order": 0, "word_size": 31, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 0, "comment": "", "start": [-40, -84], "segments": [[4, 80]]},
@@ -101,17 +103,23 @@
     {"color": 10, "comment": "Result bits [31:0]", "start": [-41, -82], "segments": [[4, 68]]},
     {"color": 10, "comment": "", "start": [-113, -82], "segments": [[4, 1]]},
     {"color": 7, "comment": "", "start": [-119, -73], "segments": [[0, 2]]},
-    {"color": 7, "comment": "", "start": [-119, -73], "segments": [[2, 52]]},
+    {"color": 7, "comment": "", "start": [-119, -73], "segments": [[2, 8]]},
     {"color": 6, "comment": "", "start": [-118, -72], "segments": [[0, 1]]},
-    {"color": 6, "comment": "", "start": [-118, -72], "segments": [[2, 58]]},
+    {"color": 6, "comment": "", "start": [-118, -72], "segments": [[2, 8]]},
     {"color": 10, "comment": "Result bits [63:32]", "start": [-41, -72], "segments": [[4, 68]]},
     {"color": 10, "comment": "", "start": [-41, -77], "segments": [[2, 5]]},
     {"color": 10, "comment": "", "start": [-113, -72], "segments": [[4, 1]]},
-    {"color": 10, "comment": "", "start": [-41, -67], "segments": [[6, 2]]},
+    {"color": 10, "comment": "", "start": [-41, -69], "segments": [[2, 4]]},
     {"color": 10, "comment": "", "start": [-41, -59], "segments": [[6, 2]]},
     {"color": 10, "comment": "", "start": [-41, -51], "segments": [[6, 2]]},
     {"color": 10, "comment": "", "start": [-41, -43], "segments": [[6, 2]]},
     {"color": 10, "comment": "", "start": [-41, -35], "segments": [[6, 2]]},
-    {"color": 10, "comment": "", "start": [-41, -27], "segments": [[6, 2]]}
+    {"color": 10, "comment": "", "start": [-41, -27], "segments": [[6, 2]]},
+    {"color": 7, "comment": "", "start": [-119, -65], "segments": [[0, 2]]},
+    {"color": 7, "comment": "", "start": [-119, -65], "segments": [[2, 44]]},
+    {"color": 6, "comment": "", "start": [-118, -64], "segments": [[0, 1]]},
+    {"color": 6, "comment": "", "start": [-118, -64], "segments": [[2, 50]]},
+    {"color": 10, "comment": "", "start": [-113, -65], "segments": [[4, 1]]},
+    {"color": 10, "comment": "", "start": [-41, -65], "segments": [[4, 68]]}
   ]
 }
