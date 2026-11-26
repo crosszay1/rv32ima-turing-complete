@@ -1,0 +1,48 @@
+[33mcommit 2a9bcd2dbdc97d2b07952d1a565996e0e8483508[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mjmp/cond[m[33m, [m[1;31morigin/jmp/cond[m[33m)[m
+Merge: 756bba2 ea65bfb
+Author: MissionMars456 <MissionMars456@gmail.com>
+Date:   Sat Nov 21 20:29:46 2026 -0700
+
+    flippity flip. Fixed some troubles, still don't work.
+
+[33mcommit 756bba20ac50f7f042cdfd5bb77bda05ec6d45ef[m
+Author: MissionMars456 <MissionMars456@gmail.com>
+Date:   Sat Nov 21 15:41:53 2026 -0700
+
+    Made Jump/Cond Unit, not finished. (WIP)
+
+[33mcommit ea65bfbc8e5ab54d8cea2d9ee8acda63ee2adfe2[m
+Author: crosszay <hello@crosszay.com>
+Date:   Sat Nov 21 09:20:40 2026 -0500
+
+    .
+
+[33mcommit ebbc289679861e2960df96083ca9913ada003bde[m
+Author: crosszay <hello@crosszay.com>
+Date:   Fri Nov 20 10:55:59 2026 -0500
+
+    .
+
+[33mcommit 508014a5bd3a1d7bc6c51f8627c3f802b68ebd0b[m
+Author: crosszay <hello@crosszay.com>
+Date:   Tue Nov 17 11:47:20 2026 -0500
+
+    Work on register unit
+
+[33mcommit b2e653246d473f761b9f80330a35c41448183435[m
+Author: crosszay <hello@crosszay.com>
+Date:   Sat Nov 14 21:47:20 2026 -0500
+
+    .
+
+[33mcommit ccb1aab462e48bbe534d66c26e679d4424d8f499[m
+Author: crosszay <hello@crosszay.com>
+Date:   Sat Nov 14 16:42:44 2026 -0500
+
+    gitignore
+
+[33mcommit 493b69f66ec8bec78bc9579627e01f1588f14038[m
+Author: crosszay <hello@crosszay.com>
+Date:   Sat Nov 14 16:40:41 2026 -0500
+
+    Initial commit

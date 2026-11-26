@@ -3,8 +3,8 @@
   "version": 16,
   "custom_id": 7748659360515419330,
   "unused_u32": 0,
-  "gate": 849,
-  "delay": 86,
+  "gate": 754,
+  "delay": 208,
   "menu_visible": true,
   "clock_speed": 3000,
   "dependencies": [],
@@ -48,8 +48,8 @@
     "00000000000000000000000000000000"
   ],
   "components": [
-    {"kind": "cc_input", "pos": [-42, 13], "rot": 0, "id": 3850853508060174246, "label": "Overwrite trigger", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-42, 20], "rot": 0, "id": 7786997352267623512, "label": "Overwrite value", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-42, 13], "rot": 0, "id": 3850853508060174246, "label": "Ovrw Trigger", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-42, 20], "rot": 0, "id": 7786997352267623512, "label": "Ovrw Value", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "mux", "pos": [-24, 8], "rot": 0, "id": 4786213367583097063, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_output", "pos": [-5, 12], "rot": 0, "id": 3939763714456119246, "label": "PC", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "delay_line_word", "pos": [-17, 8], "rot": 0, "id": 6157159733208478379, "label": "PC", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
