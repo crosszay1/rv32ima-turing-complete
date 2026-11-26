@@ -7,7 +7,7 @@
   "delay": 110,
   "menu_visible": true,
   "clock_speed": 10000,
-  "dependencies": [4454367751417391401, 1887360825788928921],
+  "dependencies": [4454367751417391401, 4729937751909124684],
   "description": "Can be chained together to create n-bit dividers\n",
   "unused_u8": 0,
   "architecture_score": 0,
@@ -50,7 +50,7 @@
   "components": [
     {"kind": "mux", "pos": [51, 21], "rot": 0, "id": 5302116637495268974, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "custom", "pos": [46, 17], "rot": 0, "id": 6452857577139613848, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4454367751417391401, "custom_word_sizes": []},
-    {"kind": "custom", "pos": [39, 21], "rot": 0, "id": 2161480992965604234, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 1887360825788928921, "custom_word_sizes": []},
+    {"kind": "custom", "pos": [39, 21], "rot": 0, "id": 2161480992965604234, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4729937751909124684, "custom_word_sizes": []},
     {"kind": "less_u", "pos": [42, 27], "rot": 0, "id": 4253803615916501917, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [35, 21], "rot": 0, "id": 3974407589375383757, "label": "Carry in", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [39, 15], "rot": 1, "id": 2806406212087592998, "label": "A bit", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
