@@ -222,7 +222,7 @@
     {"color": 6, "comment": "", "start": [-12, -18], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [-12, -11], "segments": [[0, 9]]},
     {"color": 6, "comment": "", "start": [-12, -15], "segments": [[2, 4]]},
-    {"color": 6, "comment": "", "start": [-12, -8], "segments": [[0, 10]]},
+    {"color": 6, "comment": "", "start": [-12, -8], "segments": [[0, 11]]},
     {"color": 6, "comment": "", "start": [-12, -11], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [1, -11], "segments": [[4, 1]]},
     {"color": 7, "comment": "", "start": [-4, -13], "segments": [[2, 3]]},
