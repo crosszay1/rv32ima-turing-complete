@@ -124,6 +124,7 @@
     {"color": 4, "comment": "", "start": [-17, -80], "segments": [[0, 2]]},
     {"color": 4, "comment": "", "start": [-16, -81], "segments": [[4, 1]]},
     {"color": 4, "comment": "", "start": [-16, -101], "segments": [[2, 20]]},
-    {"color": 1, "comment": "", "start": [-5, -90], "segments": [[3, 8], [4, 4]]}
+    {"color": 1, "comment": "", "start": [-5, -91], "segments": [[3, 9], [4, 3]]},
+    {"color": 7, "comment": "", "start": [-5, -90], "segments": [[4, 12]]}
   ]
 }
