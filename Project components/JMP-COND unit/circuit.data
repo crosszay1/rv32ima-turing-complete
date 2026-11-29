@@ -1,14 +1,14 @@
 {
   "format": "turing-complete-save",
   "version": 16,
-  "custom_id": 5448030684587228062,
+  "custom_id": 2819179583489385168,
   "unused_u32": 0,
   "gate": 1265,
   "delay": 202,
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [487754981211805526, 2022773579556578090],
-  "description": "",
+  "description": "The Conditional Unit determines based off of inputed funct3 commands whether or not the specified comparation is true, either with signed or unsigned inputs, and if so it forwards the inputed displacement to the Jump Unit, which uses a signed/unsigned ALU to compute the new PC from the old one and displacement, then forwards that as an output to the PC itself with an override bit on.",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",
@@ -48,15 +48,15 @@
     "00000000000000000000000000000000"
   ],
   "components": [
-    {"kind": "custom", "pos": [-24, -30], "rot": 0, "id": 4373974003229835208, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 487754981211805526, "custom_word_sizes": []},
-    {"kind": "custom", "pos": [-40, -30], "rot": 0, "id": 7643654929983688807, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 2022773579556578090, "custom_word_sizes": []},
-    {"kind": "cc_input", "pos": [-51, -24], "rot": 0, "id": 3807318821532148252, "label": "Op (funct3)", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 3, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-51, -32], "rot": 0, "id": 9016359894979638344, "label": "B", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-51, -40], "rot": 0, "id": 6043279291439784795, "label": "A", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -6, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-35, -56], "rot": 0, "id": 4743046944572700886, "label": "PC", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -8, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-43, -48], "rot": 0, "id": 4056570019635676662, "label": "Shift", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -10, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_output", "pos": [-21, -40], "rot": 0, "id": 1158161021647421749, "label": "New PC", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_output", "pos": [-21, -32], "rot": 0, "id": 8446315731214623961, "label": "Override", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -4, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "custom", "pos": [-24, -30], "rot": 0, "id": 6212482329473383043, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 487754981211805526, "custom_word_sizes": []},
+    {"kind": "custom", "pos": [-40, -30], "rot": 0, "id": 6551210595397898933, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 2022773579556578090, "custom_word_sizes": []},
+    {"kind": "cc_input", "pos": [-51, -24], "rot": 0, "id": 3734607318910634675, "label": "Op (funct3)", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 3, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-51, -32], "rot": 0, "id": 2329957612310586044, "label": "B", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-51, -40], "rot": 0, "id": 6539354303522882242, "label": "A", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -6, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-35, -56], "rot": 0, "id": 6271215582913220491, "label": "PC", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -8, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_input", "pos": [-43, -48], "rot": 0, "id": 5841046642663818663, "label": "Shift", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -10, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_output", "pos": [-21, -40], "rot": 0, "id": 5233808034788315746, "label": "New PC", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_output", "pos": [-21, -32], "rot": 0, "id": 3960803548824011515, "label": "Override", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -4, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 0, "comment": "", "start": [-42, -36], "segments": [[5, 4], [4, 2]]},

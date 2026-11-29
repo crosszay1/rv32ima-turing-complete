@@ -161,23 +161,8 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 
 ## 11. Cleanup / housekeeping
 
-- [ ] Delete `pdka` from the repo root. It's a stray `git log` dump.
-- [ ] Merge the `Components/` folder (left over from the `jmp/cond` branch) into `Project components/`.
-      `Project components/JMP-COND unit` uses the `JMP unit` and `COND unit` from `Components/`, so move
-      those instead of deleting them. Then remove the dead drafts: `JMP-COND unit (fail)` and
-      `Comparator Half (redundant)`.
-- [ ] Remove the duplicates:
-  - `32to64_sign_extender` vs `32to64signextender`
-  - `General components/Cond unit` vs `Components/JMP-COND unit/COND unit`
-  - `ALU parts & drafts/RV32IMA ALU` vs `Project components/RV32IMA ALU`
-
-  Check which copy is actually used before deleting.
-- [ ] Rename "Intermediete" → "Immediate" (folder and component names). Check in-game that nothing
-      that depends on it breaks.
 - [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
-      M extension output, and the 5-bit decoder outputs. Give register labels a consistent pattern too.
-      About half are blank right now: Reg 1–4 are labeled and 5, 7, 9… aren't.
-- [ ] Add descriptions to the components that have none: Instruction Decoder, register unit,
-      JMP-COND unit, PC, and the A extension unit.
+      M extension output, and the 5-bit decoder outputs.
+- [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
 - [ ] Add a root `README.md`: project overview, the component list, the ALU opcode table, and the
       control-signal table from §1.
