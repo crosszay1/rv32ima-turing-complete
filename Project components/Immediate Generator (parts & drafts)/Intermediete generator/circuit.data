@@ -3,11 +3,11 @@
   "version": 16,
   "custom_id": 8778455375600849142,
   "unused_u32": 0,
-  "gate": 34,
+  "gate": 0,
   "delay": 0,
   "menu_visible": true,
   "clock_speed": 10000,
-  "dependencies": [6719186671494850658],
+  "dependencies": [],
   "description": "",
   "unused_u8": 0,
   "architecture_score": 0,
@@ -50,12 +50,7 @@
   "components": [
     {"kind": "cc_input", "pos": [5, -100], "rot": 0, "id": 2250531135058200204, "label": "Instruction byte", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [5, -108], "rot": 0, "id": 2838835970781572769, "label": "Format select", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 3, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "custom", "pos": [7, -87], "rot": 0, "id": 5138485805286431669, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 6719186671494850658, "custom_word_sizes": []},
-    {"kind": "cc_output", "pos": [75, -108], "rot": 0, "id": 6724255506677426834, "label": "Output", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "decoder_3", "pos": [14, -107], "rot": 0, "id": 7035168749193179446, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "cc_output", "pos": [75, -108], "rot": 0, "id": 6724255506677426834, "label": "Output", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
-  "wires": [
-    {"color": 0, "comment": "", "start": [9, -100], "segments": [[4, 1]]},
-    {"color": 6, "comment": "", "start": [13, -109], "segments": [[3, 1], [4, 4]]}
-  ]
+  "wires": []
 }
