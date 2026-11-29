@@ -1,7 +1,7 @@
 # RV32IMA CPU: TODO
 
-Status as of 2026-11-28. This list leaves out the **immediate generator**, which is already in progress
-(I-type and S-type are done; B, U, J and the format-select mux are still open).
+Status as of 2026-11-29. The **immediate generator** is now finished (all five formats plus the
+format-select mux), so it's listed under "What already exists" below.
 
 ### What already exists
 
@@ -12,6 +12,7 @@ Status as of 2026-11-28. This list leaves out the **immediate generator**, which
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Delay is **5855**, mostly from the divider. |
 | JMP-COND unit | A, B, Op (funct3), PC, Shift | New PC, Override | Handles conditional branches only. |
 | PC register and counter | Ovrw Trigger, Ovrw Value | PC | Built from `delay_line_word` + `add` with constant 4. |
+| Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 
 ---
 
@@ -20,7 +21,8 @@ Status as of 2026-11-28. This list leaves out the **immediate generator**, which
 This is the biggest missing piece. Build a component that takes `opcode` (7 bits), plus `funct3`,
 `funct7` and `funct5` where needed, and outputs every control line the datapath uses:
 
-- [ ] **Imm format select** (3 bits, into the immediate generator): I / S / B / U / J.
+- [ ] **Imm format select** (3 bits, into the immediate generator). The generator expects
+      **0=B, 1=I, 2=J, 3=S, 4=U**: BRANCH → 0; OP-IMM, LOAD, JALR → 1; JAL → 2; STORE → 3; LUI, AUIPC → 4.
 - [ ] **RegWrite** (into register unit `Input enable`): on for OP, OP-IMM, LOAD, LUI, AUIPC, JAL,
       JALR and AMO. Off for STORE, BRANCH, FENCE and SYSTEM.
 - [ ] **ALU src A select**: rs1 normally, **PC** for AUIPC, and memory data for AMOs (see §6).
@@ -161,6 +163,12 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 
 ## 11. Cleanup / housekeeping
 
+- [ ] Finish the "Intermediete" → "Immediate" rename. The parts folder is now
+      `Immediate Generator (parts & drafts)`, but the finished component is still
+      `Project components/Intermediete generator` (and the draft inside the parts folder is too). Its output pin
+      and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
+- [ ] Delete the leftover local folder `Project components/Intermediete generator parts & drafts/`. It holds
+      only ignored backup files.
 - [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
       M extension output, and the 5-bit decoder outputs.
 - [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
