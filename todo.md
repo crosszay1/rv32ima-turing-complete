@@ -1,17 +1,18 @@
 # RV32IMA CPU: TODO
 
-Status as of 2026-12-01. The **control unit** is now built and wired: the opcode class line decoder
-plus 11 deciders drive every output. It still needs to be committed, tested signal by signal, and
-given a load-signedness output (see §1). The **immediate generator** was finished on 2026-11-29, and
+Status as of 2026-12-01. The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
+its own component in `Project components/Control unit`. It still needs to be tested signal by signal and
+given a load-signedness output (see §1). The **ALU opcode table** is now written down in
+[`docs/ALU/opcodes.md`](docs/ALU/opcodes.md), and the slow-divider decision is in
+[`docs/decisions.md`](docs/decisions.md). The **immediate generator** was finished on 2026-11-29, and
 the PC component now has a **PC+4** output.
 
 ### What's next (in order)
 
-1. Commit the control unit wiring. It only exists in the working folder right now.
-2. Test every decider against the signal table in §1, one instruction class at a time.
-3. Add the missing **load signedness** output (`funct3[2]`) to the control unit.
-4. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
-5. Build the datapath muxes (§4) and the memory / load-store unit (§5).
+1. Test every decider against the signal table in §1, one instruction class at a time.
+2. Add the missing **load signedness** output (`funct3[2]`) to the control unit.
+3. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
+4. Build the datapath muxes (§4) and the memory / load-store unit (§5).
 
 ### What already exists
 
@@ -19,11 +20,11 @@ the PC component now has a **PC+4** output.
 |---|---|---|---|
 | Instruction Decoder | Instruction (32) | opcode, rd, funct3, rs1, rs2, funct7, funct5, aq, rl, csr_addr | Only slices fields out. It doesn't make any control signals. |
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. |
-| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Delay is **5855**, mostly from the divider. |
+| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855** (down from 13173 after the cleanup in `210685f`), mostly from the divider. |
 | JMP-COND unit | A, B, Op (funct3), PC, Shift | New PC, Override | Handles conditional branches only. |
 | PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
-| Control unit (`Control unit parts & drafts/Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Wired but **not yet tested or committed**. No description. |
+| Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
 
 ---
 
@@ -45,7 +46,7 @@ the PC component now has a **PC+4** output.
 - [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
 - [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
 - [ ] Write down exactly when Halt fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?) and check it in-game.
-- [ ] **Commit** the control unit wiring. It's only in the working folder so far.
+- [x] **Commit** the control unit wiring. Fixed in `04e2180` / `db51713`, promoted to `Project components/Control unit` in `210685f`.
 - [ ] **Test every output** for each opcode class against the list above. Most deciders were generated
       in bulk (`6c81f9a`), so check them, don't assume they're right.
 - [ ] Write down what **Address select** means. It's wired straight to one class-decoder line
@@ -58,9 +59,10 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 
 ## 2. ALU control (funct to the ALU's 5-bit opcode)
 
-- [ ] **Write down the ALU's 5-bit opcode table.** Which output of the 5-bit decoder selects which
-      operation isn't labeled anywhere in the circuit. Add it to the ALU's description, and label the
-      decoder outputs or add comments next to them.
+- [x] **Write down the ALU's 5-bit opcode table.** Done in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md)
+      (0=ADD … 22=SWAP).
+- [ ] Put the same table in the ALU's description, and label the 5-bit decoder outputs or add comments
+      next to them, so it's visible in-game.
 - [x] Build the mapping from (opcode, funct3, funct7, funct5) to the ALU opcode: done as the
       **ALU opcode** decider (minified version). Its output pin has no label. Each case below still
       needs testing:
@@ -80,7 +82,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
   - [ ] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
         fixed in `9c9f3b1`, so retest it.
   - [ ] SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`.
-- [ ] Fill in the ALU description. Right now it just says `"The RV"`.
+- [ ] Fill in the ALU description. Right now it just says `"The RV ALU"`.
 
 ## 3. JMP-COND unit: needs gating, JAL and JALR
 
@@ -147,11 +149,9 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 
 ## 7. Timing / clocking decisions
 
-- [ ] **Single-cycle or multi-cycle?** The ALU's delay of 5855 (from the divider) will set the clock if the
-      design is single-cycle. Options:
-  - Accept the slow clock.
-  - Make DIV/REM multi-cycle and add a stall.
-  - Pipeline the divider.
+- [x] **Single-cycle or multi-cycle?** Decided (see [`docs/decisions.md`](docs/decisions.md)): accept the
+      slow clock set by the ripple-array divider (ALU delay 5855) for the first version.
+- [ ] After v1 works: replace the ripple-array divider with a carry-lookahead (log-time) divider.
 - [ ] **PC stall/enable.** The PC is a `delay_line_word`, so it advances every tick and has no enable. AMOs
       (and a multi-cycle divider) need a way to hold the PC. Replace it with a `register_word` plus
       load-enable, or add a hold mux.
@@ -194,5 +194,7 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
       M extension output, and the 5-bit decoder outputs.
 - [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
-- [ ] Add a root `README.md`: project overview, the component list, the ALU opcode table, and the
-      control-signal table from §1.
+- [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
+      copy lives in `Project components/Control unit`, or delete it so the two don't drift apart.
+- [ ] Add a root `README.md`: project overview, the component list, a link to the ALU opcode table in
+      `docs/ALU/opcodes.md`, and the control-signal table from §1.

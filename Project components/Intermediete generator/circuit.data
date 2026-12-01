@@ -102,7 +102,6 @@
     {"color": 4, "comment": "", "start": [29, -104], "segments": [[6, 3]]},
     {"color": 4, "comment": "", "start": [29, -100], "segments": [[6, 4]]},
     {"color": 4, "comment": "", "start": [29, -97], "segments": [[6, 3]]},
-    {"color": 4, "comment": "", "start": [32, -110], "segments": [[4, 3]]},
-    {"color": 0, "comment": "", "start": [-4, -104], "segments": [[0, 1]]}
+    {"color": 4, "comment": "", "start": [32, -110], "segments": [[4, 3]]}
   ]
 }
