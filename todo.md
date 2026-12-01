@@ -1,7 +1,17 @@
 # RV32IMA CPU: TODO
 
-Status as of 2026-11-29. The **immediate generator** is now finished (all five formats plus the
-format-select mux), so it's listed under "What already exists" below.
+Status as of 2026-12-01. The **control unit** is now built and wired: the opcode class line decoder
+plus 11 deciders drive every output. It still needs to be committed, tested signal by signal, and
+given a load-signedness output (see §1). The **immediate generator** was finished on 2026-11-29, and
+the PC component now has a **PC+4** output.
+
+### What's next (in order)
+
+1. Commit the control unit wiring. It only exists in the working folder right now.
+2. Test every decider against the signal table in §1, one instruction class at a time.
+3. Add the missing **load signedness** output (`funct3[2]`) to the control unit.
+4. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
+5. Build the datapath muxes (§4) and the memory / load-store unit (§5).
 
 ### What already exists
 
@@ -11,27 +21,37 @@ format-select mux), so it's listed under "What already exists" below.
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. |
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Delay is **5855**, mostly from the divider. |
 | JMP-COND unit | A, B, Op (funct3), PC, Shift | New PC, Override | Handles conditional branches only. |
-| PC register and counter | Ovrw Trigger, Ovrw Value | PC | Built from `delay_line_word` + `add` with constant 4. |
+| PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
+| Control unit (`Control unit parts & drafts/Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Wired but **not yet tested or committed**. No description. |
 
 ---
 
-## 1. Control unit (main decoder): missing completely
+## 1. Control unit (main decoder): built, needs testing
 
-This is the biggest missing piece. Build a component that takes `opcode` (7 bits), plus `funct3`,
+~~This is the biggest missing piece.~~ Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3`,
 `funct7` and `funct5` where needed, and outputs every control line the datapath uses:
 
-- [ ] **Imm format select** (3 bits, into the immediate generator). The generator expects
+- [x] **Imm format select** (3 bits, into the immediate generator). The generator expects
       **0=B, 1=I, 2=J, 3=S, 4=U**: BRANCH → 0; OP-IMM, LOAD, JALR → 1; JAL → 2; STORE → 3; LUI, AUIPC → 4.
-- [ ] **RegWrite** (into register unit `Input enable`): on for OP, OP-IMM, LOAD, LUI, AUIPC, JAL,
+- [x] **RegWrite** (into register unit `Input enable`): on for OP, OP-IMM, LOAD, LUI, AUIPC, JAL,
       JALR and AMO. Off for STORE, BRANCH, FENCE and SYSTEM.
-- [ ] **ALU src A select**: rs1 normally, **PC** for AUIPC, and memory data for AMOs (see §6).
-- [ ] **ALU src B select**: rs2 for OP, BRANCH and AMO. Immediate for OP-IMM, LOAD, STORE, AUIPC and JALR.
-- [ ] **Writeback select** (see §4): ALU result / load data / PC+4 / immediate (LUI) / SC result.
-- [ ] **MemRead / MemWrite**, plus **mem size** (byte/half/word, taken from funct3) and **load signedness**.
-- [ ] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
-- [ ] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
-- [ ] Decide what illegal or unsupported opcodes do: treat them as a NOP, or raise a halt signal.
+- [x] **ALU src A select**: rs1 normally, **PC** for AUIPC, and memory data for AMOs (see §6).
+- [x] **ALU src B select**: rs2 for OP, BRANCH and AMO. Immediate for OP-IMM, LOAD, STORE, AUIPC and JALR.
+- [x] **Writeback select** (see §4): ALU result / load data / PC+4 / immediate (LUI) / SC result.
+- [x] **MemRead / MemWrite**, plus **mem size** (byte/half/word, taken from funct3 as `funct3[1:0]`).
+- [ ] **Load signedness** output (`funct3[2]`: 0 = LB/LH sign-extend, 1 = LBU/LHU zero-extend). It's still missing.
+- [x] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
+- [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
+- [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
+- [ ] Write down exactly when Halt fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?) and check it in-game.
+- [ ] **Commit** the control unit wiring. It's only in the working folder so far.
+- [ ] **Test every output** for each opcode class against the list above. Most deciders were generated
+      in bulk (`6c81f9a`), so check them, don't assume they're right.
+- [ ] Write down what **Address select** means. It's wired straight to one class-decoder line
+      (probably AMO, so the memory address comes from rs1 directly). **Branch** is also a raw class line.
+- [ ] Add a description to the control unit listing every output and its encoding (especially
+      WB sel, ALU A/B select and Imm format).
 
 Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` STORE, `1100011` BRANCH,
 `1101111` JAL, `1100111` JALR, `0110111` LUI, `0010111` AUIPC, `0101111` AMO, `0001111` FENCE, `1110011` SYSTEM.
@@ -41,7 +61,9 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 - [ ] **Write down the ALU's 5-bit opcode table.** Which output of the 5-bit decoder selects which
       operation isn't labeled anywhere in the circuit. Add it to the ALU's description, and label the
       decoder outputs or add comments next to them.
-- [ ] Build the mapping from (opcode, funct3, funct7, funct5) to the ALU opcode:
+- [x] Build the mapping from (opcode, funct3, funct7, funct5) to the ALU opcode: done as the
+      **ALU opcode** decider (minified version). Its output pin has no label. Each case below still
+      needs testing:
   - [ ] OP (`0110011`, funct7 `0000000` or `0100000`): ADD/SUB, SLL, SLT, SLTU, XOR, SRL/SRA, OR, AND.
   - [ ] OP with funct7 = `0000001`: MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU.
   - [ ] OP-IMM: **funct7 must be ignored**, except bit 30 for SRLI/SRAI. Otherwise an ADDI with a
@@ -85,7 +107,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
   - **PC+4** (JAL, JALR)
   - immediate (LUI)
   - SC result (0 = success, 1 = fail)
-- [ ] **PC+4 output.** The PC component only outputs `PC`. Add a `PC+4` output, since the adder is
+- [x] **PC+4 output.** The PC component only outputs `PC`. Add a `PC+4` output, since the adder is
       already inside, so it can be used for the link register in JAL and JALR.
 
 ## 5. Memory and load/store unit: missing completely
