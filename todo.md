@@ -1,5 +1,8 @@
 # RV32IMA CPU: TODO
 
+The list has three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and
+housekeeping** (§16–§18).
+
 Status as of 2026-12-01. The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
 its own component in `Project components/Control unit`. It still needs to be tested signal by signal and
 given a load-signedness output (see §1). The **ALU opcode table** is now written down in
@@ -9,7 +12,7 @@ the PC component now has a **PC+4** output.
 
 ### What's next (in order)
 
-1. Test every decider against the signal table in §1, one instruction class at a time.
+1. Test every decider against the signal table in §1 (see §10).
 2. Add the missing **load signedness** output (`funct3[2]`) to the control unit.
 3. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
 4. Build the datapath muxes (§4) and the memory / load-store unit (§5).
@@ -28,6 +31,8 @@ the PC component now has a **PC+4** output.
 
 ---
 
+# Part 1: Engineering
+
 ## 1. Control unit (main decoder): built, needs testing
 
 ~~This is the biggest missing piece.~~ Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3`,
@@ -45,44 +50,16 @@ the PC component now has a **PC+4** output.
 - [x] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
 - [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
 - [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
-- [ ] Write down exactly when Halt fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?) and check it in-game.
 - [x] **Commit** the control unit wiring. Fixed in `04e2180` / `db51713`, promoted to `Project components/Control unit` in `210685f`.
-- [ ] **Test every output** for each opcode class against the list above. Most deciders were generated
-      in bulk (`6c81f9a`), so check them, don't assume they're right.
-- [ ] Write down what **Address select** means. It's wired straight to one class-decoder line
-      (probably AMO, so the memory address comes from rs1 directly). **Branch** is also a raw class line.
-- [ ] Add a description to the control unit listing every output and its encoding (especially
-      WB sel, ALU A/B select and Imm format).
 
 Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` STORE, `1100011` BRANCH,
 `1101111` JAL, `1100111` JALR, `0110111` LUI, `0010111` AUIPC, `0101111` AMO, `0001111` FENCE, `1110011` SYSTEM.
 
 ## 2. ALU control (funct to the ALU's 5-bit opcode)
 
-- [x] **Write down the ALU's 5-bit opcode table.** Done in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md)
-      (0=ADD … 22=SWAP).
-- [ ] Put the same table in the ALU's description, and label the 5-bit decoder outputs or add comments
-      next to them, so it's visible in-game.
 - [x] Build the mapping from (opcode, funct3, funct7, funct5) to the ALU opcode: done as the
-      **ALU opcode** decider (minified version). Its output pin has no label. Each case below still
-      needs testing:
-  - [ ] OP (`0110011`, funct7 `0000000` or `0100000`): ADD/SUB, SLL, SLT, SLTU, XOR, SRL/SRA, OR, AND.
-  - [ ] OP with funct7 = `0000001`: MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU.
-  - [ ] OP-IMM: **funct7 must be ignored**, except bit 30 for SRLI/SRAI. Otherwise an ADDI with a
-        negative immediate decodes as SUB. Also, SLLI/SRLI/SRAI shift by the immediate's low 5 bits.
-  - [ ] LOAD / STORE / AUIPC / JALR: force ADD (to compute the address or PC+imm).
-  - [ ] AMO (funct5): AMOADD → ADD, AMOXOR → XOR, AMOAND → AND, AMOOR → OR,
-        AMOMIN/MAX/MINU/MAXU → the A unit's ops, AMOSWAP → SWAP. LR/SC → ADD with B=0, or pass rs1
-        straight through as the address.
-- [ ] **Check the ALU's result for every op** before connecting it up. Commit `0bbccd5` says the RV32IM ALU
-      was "untested", and the A extension merge (`24bc061`) hasn't been tested either. Edge cases to test:
-  - [ ] DIV/REM by zero: DIV → `0xFFFFFFFF`, DIVU → `0xFFFFFFFF`, REM/REMU → the dividend.
-  - [ ] Signed overflow: `0x80000000 / -1` → `0x80000000`, and the REM is 0.
-  - [ ] MULH, MULHSU and MULHU with negative operands. MULH was patched once already (`a1bed48`).
-  - [ ] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
-        fixed in `9c9f3b1`, so retest it.
-  - [ ] SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`.
-- [ ] Fill in the ALU description. Right now it just says `"The RV ALU"`.
+      **ALU opcode** decider (minified version). Its output pin has no label. Per-case tests are in
+      §11; ALU result tests are in §12.
 
 ## 3. JMP-COND unit: needs gating, JAL and JALR
 
@@ -93,11 +70,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
       COND unit.
 - [ ] **JALR**: target = `(rs1 + I-immediate) & ~1`. It isn't PC-relative, so the JMP unit's
       `PC + Shift` adder needs a mux on its base input (PC or rs1). Clear bit 0 of the result.
-- [ ] Confirm `Shift` is the already sign-extended B/J immediate, with bit 0 = 0 (so no extra shift is
-      applied inside).
 - [ ] Decide what happens on a misaligned target (one not divisible by 4): ignore it, or halt.
-- [ ] Run the branch tests: BEQ, BNE, BLT, BGE, BLTU, BGEU, each taken and not taken, with forward and
-      backward offsets.
 
 ## 4. Datapath glue (muxes)
 
@@ -145,7 +118,6 @@ The A extension unit only does the math. The atomic behavior still has to be bui
       that reads and writes in one tick.
 - [ ] Decide whether any store to the reserved address clears the reservation. It's optional on a single
       hart, but simple to add.
-- [ ] `aq` / `rl` can be ignored on a single in-order core. Write that down as an explicit choice.
 
 ## 7. Timing / clocking decisions
 
@@ -156,8 +128,6 @@ The A extension unit only does the math. The atomic behavior still has to be bui
       (and a multi-cycle divider) need a way to hold the PC. Replace it with a `register_word` plus
       load-enable, or add a hold mux.
 - [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
-- [ ] Check that a register write and a register read in the same tick behave as intended. Example:
-      `addi x1,x1,1` must read the old x1 and write the new one.
 
 ## 8. SYSTEM / FENCE / CSR
 
@@ -173,7 +143,54 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] Add debug outputs (PC, current instruction, x1–x31 or a selectable register, halt) so the CPU can be
       watched in TC.
 
-## 10. Testing
+---
+
+# Part 2: Testing
+
+## 10. Control unit
+
+- [ ] **Test every output** for each opcode class against the signal table in §1, one instruction class
+      at a time. Most deciders were generated in bulk (`6c81f9a`), so check them, don't assume they're right.
+- [ ] Check in-game that **Halt** fires exactly when intended (once that's written down, see §16).
+
+## 11. ALU opcode decider
+
+The mapping from (opcode, funct3, funct7, funct5) to the ALU's 5-bit opcode is the **ALU opcode**
+decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Test each case:
+
+- [ ] OP (`0110011`, funct7 `0000000` or `0100000`): ADD/SUB, SLL, SLT, SLTU, XOR, SRL/SRA, OR, AND.
+- [ ] OP with funct7 = `0000001`: MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU.
+- [ ] OP-IMM: **funct7 must be ignored**, except bit 30 for SRLI/SRAI. Otherwise an ADDI with a
+      negative immediate decodes as SUB. Also, SLLI/SRLI/SRAI shift by the immediate's low 5 bits.
+- [ ] LOAD / STORE / AUIPC / JALR: force ADD (to compute the address or PC+imm).
+- [ ] AMO (funct5): AMOADD → ADD, AMOXOR → XOR, AMOAND → AND, AMOOR → OR,
+      AMOMIN/MAX/MINU/MAXU → the A unit's ops, AMOSWAP → SWAP. LR/SC → ADD with B=0, or pass rs1
+      straight through as the address.
+
+## 12. ALU results
+
+- [ ] **Check the ALU's result for every op** before connecting it up. Commit `0bbccd5` says the RV32IM ALU
+      was "untested", and the A extension merge (`24bc061`) hasn't been tested either. Edge cases:
+  - [ ] DIV/REM by zero: DIV → `0xFFFFFFFF`, DIVU → `0xFFFFFFFF`, REM/REMU → the dividend.
+  - [ ] Signed overflow: `0x80000000 / -1` → `0x80000000`, and the REM is 0.
+  - [ ] MULH, MULHSU and MULHU with negative operands. MULH was patched once already (`a1bed48`).
+  - [ ] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
+        fixed in `9c9f3b1`, so retest it.
+  - [ ] SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`.
+
+## 13. JMP-COND unit
+
+- [ ] Confirm `Shift` is the already sign-extended B/J immediate, with bit 0 = 0 (so no extra shift is
+      applied inside).
+- [ ] Run the branch tests: BEQ, BNE, BLT, BGE, BLTU, BGEU, each taken and not taken, with forward and
+      backward offsets.
+
+## 14. Register unit timing
+
+- [ ] Check that a register write and a register read in the same tick behave as intended. Example:
+      `addi x1,x1,1` must read the old x1 and write the new one.
+
+## 15. Whole-CPU test programs
 
 - [ ] Set up a toolchain (`riscv64-unknown-elf-gcc -march=rv32ima -mabi=ilp32` or an online assembler) plus
       a script to turn the output into a format TC's program component accepts.
@@ -183,7 +200,32 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] Port or adapt the official `riscv-tests` (rv32ui, rv32um, rv32ua) once the basics work.
 - [ ] Write a full program: Fibonacci, or a sort over an array in RAM.
 
-## 11. Cleanup / housekeeping
+---
+
+# Part 3: Labeling, docs and housekeeping
+
+## 16. Documentation
+
+- [x] **Write down the ALU's 5-bit opcode table.** Done in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md)
+      (0=ADD … 22=SWAP).
+- [ ] Write down exactly when **Halt** fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?).
+- [ ] Write down what **Address select** means. It's wired straight to one class-decoder line
+      (probably AMO, so the memory address comes from rs1 directly). **Branch** is also a raw class line.
+- [ ] Write down that `aq` / `rl` are ignored, since this is a single in-order core.
+- [ ] Add a root `README.md`: project overview, the component list, a link to the ALU opcode table in
+      `docs/ALU/opcodes.md`, and the control-signal table from §1.
+
+## 17. In-game labels and descriptions
+
+- [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
+      M extension output, the 5-bit decoder outputs, and the ALU opcode decider's output.
+- [ ] Add a description to the control unit listing every output and its encoding (especially
+      WB sel, ALU A/B select and Imm format).
+- [ ] Fill in the ALU description (right now it just says `"The RV ALU"`), including the opcode table,
+      and label the 5-bit decoder outputs or add comments next to them, so it's visible in-game.
+- [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
+
+## 18. Housekeeping
 
 - [ ] Finish the "Intermediete" → "Immediate" rename. The parts folder is now
       `Immediate Generator (parts & drafts)`, but the finished component is still
@@ -191,10 +233,5 @@ The A extension unit only does the math. The atomic behavior still has to be bui
       and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
 - [ ] Delete the leftover local folder `Project components/Intermediete generator parts & drafts/`. It holds
       only ignored backup files.
-- [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
-      M extension output, and the 5-bit decoder outputs.
-- [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
 - [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
       copy lives in `Project components/Control unit`, or delete it so the two don't drift apart.
-- [ ] Add a root `README.md`: project overview, the component list, a link to the ALU opcode table in
-      `docs/ALU/opcodes.md`, and the control-signal table from §1.
