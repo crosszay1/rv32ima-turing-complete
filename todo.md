@@ -3,31 +3,37 @@
 The list has three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and
 housekeeping** (§16–§18).
 
-Status as of 2026-12-01. The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
-its own component in `Project components/Control unit`. It still needs to be tested signal by signal and
-given a load-signedness output (see §1). The **ALU opcode table** is now written down in
+Status as of 2026-12-04. The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
+little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
+16→32 sign/zero extenders for LB/LH/LBU/LHU (see §5). The register unit got debug outputs (`0c8277d`).
+The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
+its own component in `Project components/Control unit`. It still needs to be tested signal by signal. The **ALU opcode table** is now written down in
 [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md), and the slow-divider decision is in
 [`docs/decisions.md`](docs/decisions.md). The **immediate generator** was finished on 2026-11-29, and
 the PC component now has a **PC+4** output.
 
 ### What's next (in order)
 
-1. Test every decider against the signal table in §1 (see §10).
-2. Add the missing **load signedness** output (`funct3[2]`) to the control unit.
-3. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
-4. Build the datapath muxes (§4) and the memory / load-store unit (§5).
+1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
+2. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
+3. Build the datapath muxes (§4) and the instruction memory (§5).
+4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
+   `funct3` directly.
+5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
 
 ### What already exists
 
 | Component | Inputs | Outputs | Notes |
 |---|---|---|---|
 | Instruction Decoder | Instruction (32) | opcode, rd, funct3, rs1, rs2, funct7, funct5, aq, rl, csr_addr | Only slices fields out. It doesn't make any control signals. |
-| register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. |
+| register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Has debug outputs (`0c8277d`). |
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855** (down from 13173 after the cleanup in `210685f`), mostly from the divider. |
 | JMP-COND unit | A, B, Op (funct3), PC, Shift | New PC, Override | Handles conditional branches only. |
 | PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
+| Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | One 2^32-byte RAM, byte-addressed, little-endian. 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). **Not yet tested.** No description. |
+| Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
 
 ---
 
@@ -35,7 +41,7 @@ the PC component now has a **PC+4** output.
 
 ## 1. Control unit (main decoder): built, needs testing
 
-~~This is the biggest missing piece.~~ Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3`,
+Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3`,
 `funct7` and `funct5` where needed, and outputs every control line the datapath uses:
 
 - [x] **Imm format select** (3 bits, into the immediate generator). The generator expects
@@ -46,7 +52,8 @@ the PC component now has a **PC+4** output.
 - [x] **ALU src B select**: rs2 for OP, BRANCH and AMO. Immediate for OP-IMM, LOAD, STORE, AUIPC and JALR.
 - [x] **Writeback select** (see §4): ALU result / load data / PC+4 / immediate (LUI) / SC result.
 - [x] **MemRead / MemWrite**, plus **mem size** (byte/half/word, taken from funct3 as `funct3[1:0]`).
-- [ ] **Load signedness** output (`funct3[2]`: 0 = LB/LH sign-extend, 1 = LBU/LHU zero-extend). It's still missing.
+- [x] ~~**Load signedness** output (`funct3[2]`).~~ Not needed: the memory unit takes `funct3` directly and
+      picks sign or zero extension itself.
 - [x] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
 - [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
 - [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
@@ -85,23 +92,24 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 - [x] **PC+4 output.** The PC component only outputs `PC`. Add a `PC+4` output, since the adder is
       already inside, so it can be used for the link register in JAL and JALR.
 
-## 5. Memory and load/store unit: missing completely
+## 5. Memory and load/store unit: data side built, instruction memory missing
 
 - [ ] **Instruction memory**: a Program/ROM component addressed by PC. Check whether TC's address input is
       a byte address or a word index. If it's a word index, feed it `PC >> 2`. Check the endianness
       setting (RISC-V is little-endian).
-- [ ] **Data memory**: a RAM component. Pick a size and a memory map (for example code at `0x0000`, data
-      and stack above it). Decide whether instructions and data share one memory or use two separate ones.
-- [ ] **Load unit** (between RAM and the writeback mux):
-  - [ ] Pick the byte or halfword using `addr[1:0]`.
-  - [ ] LB / LH: sign-extend 8→32 and 16→32. The existing extenders are 32→64, so they won't work here.
-        New 8→32 and 16→32 sign and zero extenders are needed.
-  - [ ] LBU / LHU: zero-extend.
-  - [ ] LW: pass through.
-- [ ] **Store unit**:
-  - [ ] SB / SH: write only the addressed byte or half. Either use a RAM with byte enables, or do
-        read-modify-write (mask and merge rs2 into the existing word).
-  - [ ] SW: write the full word.
+- [x] **Data memory**: the `Memory Unit` component, a 2^32-byte RAM (`8fcd28c`), byte-addressed and
+      little-endian.
+- [ ] Pick a memory map (for example code at `0x0000`, data and stack above it), and decide whether
+      instructions and data share the Memory Unit's RAM or use two separate memories.
+- [x] **Load unit** (inside the Memory Unit):
+  - [x] Pick the byte or halfword: the RAM is byte-addressed, so the 8/16-bit load ports read at the exact
+        address.
+  - [x] LB / LH: sign-extend 8→32 and 16→32, with the new extenders (`b42b786`, `de6d023`).
+  - [x] LBU / LHU: zero-extend.
+  - [x] LW: pass through.
+- [x] **Store unit** (inside the Memory Unit):
+  - [x] SB / SH: 8- and 16-bit store ports write only the addressed byte or half.
+  - [x] SW: write the full word.
 - [ ] Decide on a misaligned-access policy (halt, ignore, or allow).
 - [ ] Optional memory-mapped I/O: a console or LED output at a fixed address, so test programs can
       report pass/fail.
@@ -141,7 +149,7 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] Build the top-level circuit that wires everything together: PC → instruction memory → decoder →
       control + immediate generator + register unit → ALU / JMP-COND → memory → writeback → PC.
 - [ ] Add debug outputs (PC, current instruction, x1–x31 or a selectable register, halt) so the CPU can be
-      watched in TC.
+      watched in TC. The register unit already has some (`0c8277d`).
 
 ---
 
@@ -185,6 +193,14 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 - [ ] Run the branch tests: BEQ, BNE, BLT, BGE, BLTU, BGEU, each taken and not taken, with forward and
       backward offsets.
 
+## 14a. Memory unit
+
+- [ ] LB / LH / LW / LBU / LHU at each byte offset, with values that have the top bit set (e.g. `0x80`,
+      `0xFF`, `0x8000`), to check sign vs zero extension.
+- [ ] SB / SH / SW, then read back as a word to check only the right bytes changed and the byte order is
+      little-endian.
+- [ ] Check that `Enable` = 0 does nothing and that `Write` picks store vs load.
+
 ## 14. Register unit timing
 
 - [ ] Check that a register write and a register read in the same tick behave as intended. Example:
@@ -223,7 +239,8 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       WB sel, ALU A/B select and Imm format).
 - [ ] Fill in the ALU description (right now it just says `"The RV ALU"`), including the opcode table,
       and label the 5-bit decoder outputs or add comments next to them, so it's visible in-game.
-- [ ] Add descriptions to the components that have none: register unit, and the A extension unit.
+- [ ] Add descriptions to the components that have none: register unit, the A extension unit, and the
+      Memory Unit (pins, and that `funct3` selects size and signedness).
 
 ## 18. Housekeeping
 
@@ -233,5 +250,7 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
 - [ ] Delete the leftover local folder `Project components/Intermediete generator parts & drafts/`. It holds
       only ignored backup files.
+- [ ] Delete `Project components/Memory Unit/spec.isa`. It's TC's sample ISA file (mov/jmp), not part of
+      this project.
 - [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
       copy lives in `Project components/Control unit`, or delete it so the two don't drift apart.
