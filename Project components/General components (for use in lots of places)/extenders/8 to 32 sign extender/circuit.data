@@ -48,7 +48,7 @@
     "00000000000000000000000000000000"
   ],
   "components": [
-    {"kind": "static_indexer", "pos": [10, -27], "rot": 0, "id": 5993933250761888250, "label": "", "custom_string": "15", "settings": [15], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "static_indexer", "pos": [10, -27], "rot": 0, "id": 5993933250761888250, "label": "", "custom_string": "7", "settings": [7], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "maker_word_4", "pos": [17, -27], "rot": 0, "id": 34309173864969691, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": -9223372036854775808, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_output", "pos": [21, -28], "rot": 0, "id": 798074097609647804, "label": "", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "maker_bit_8", "pos": [11, -24], "rot": 3, "id": 1546320995407920295, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
