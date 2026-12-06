@@ -25,7 +25,7 @@ jobs:
           mkdir -p build/verilog
           # Schematics that can't be converted (e.g. they use a custom component that isn't
           # in the repo) are skipped and listed as errors in the log. Add --strict to fail on them.
-          python3 tools/tc2verilog.py -o build/verilog/rv32ima.v 2> build/verilog/export.log
+          python3 tools/tc2verilog.py -v -o build/verilog/rv32ima.v 2> build/verilog/export.log
           tail -n 1 build/verilog/export.log
 
       - name: Report skipped schematics
