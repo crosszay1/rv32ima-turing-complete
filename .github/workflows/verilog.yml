@@ -1,0 +1,60 @@
+name: verilog
+
+# Export every schematic in the repo to Verilog (tools/tc2verilog.py), check that it
+# compiles, and publish it as the "verilog" artifact of the run.
+#
+# No game install is needed: the converter reads the JSON that git stores for each
+# circuit.data directly (the same data the tcsave filter turns back into a save).
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Export Verilog
+        run: |
+          mkdir -p build/verilog
+          # Schematics that can't be converted (e.g. they use a custom component that isn't
+          # in the repo) are skipped and listed as errors in the log. Add --strict to fail on them.
+          python3 tools/tc2verilog.py -o build/verilog/rv32ima.v 2> build/verilog/export.log
+          tail -n 1 build/verilog/export.log
+
+      - name: Report skipped schematics
+        if: always()
+        run: |
+          log=build/verilog/export.log
+          [ -f "$log" ] || exit 0
+          grep '^error: ' "$log" | sed -E 's/^error: /::warning title=Not exported to Verilog::/' || true
+          {
+            echo "### Verilog export"
+            echo
+            echo "$(tail -n 1 "$log")"
+            if grep -q '^error: ' "$log"; then
+              echo
+              echo "Skipped (see export.log in the artifact):"
+              echo
+              grep '^error: ' "$log" | sed -E 's/^error: /- /'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Icarus Verilog
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq iverilog
+
+      - name: Compile check
+        run: iverilog -g2012 -Wall -o /dev/null build/verilog/rv32ima.v
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verilog
+          path: build/verilog/
+          if-no-files-found: error

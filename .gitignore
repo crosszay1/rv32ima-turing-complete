@@ -4,3 +4,6 @@
 # The game's automatic backups: local noise, never shared.
 circuit_backup_*.data
 *.data.tmp
+
+# Local Verilog exports (CI publishes them as an artifact).
+build/

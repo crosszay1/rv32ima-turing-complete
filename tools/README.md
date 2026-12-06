@@ -49,3 +49,22 @@ CI (`.github/workflows/circuits.yml`) rejects pushes whose stored circuits are i
 for example if someone without the filter installed commits a raw binary save.
 
 The game's `circuit_backup_N.data` files are git-ignored (local auto-backups).
+
+## Verilog export
+
+    python3 tools/tc2verilog.py -o build/verilog/rv32ima.v     # every schematic in the repo
+    python3 tools/tc2verilog.py --top "RV32IMA ALU" -o alu.v    # one schematic + what it uses
+    python3 tools/tc2verilog.py --check                         # only list problems
+
+Each schematic becomes one Verilog module (custom components become instances), with the
+same behaviour as the game's own Verilog export. It reads binary saves or the JSON in git, so
+CI (`.github/workflows/verilog.yml`) exports straight from a checkout, compile-checks the result
+with Icarus Verilog and uploads it as the `verilog` artifact of each run.
+
+* A schematic that uses a custom component that isn't in the repo is skipped (and so is
+  everything that uses it). Locally, `--lib ..` lets the tool find components in your other
+  schematic folders; in CI, copy the component into the repo.
+* Warnings point at likely wiring mistakes: a wire end that touches no pin, or a wire whose
+  width differs from the pin it feeds.
+* Stateful parts share one `clk` and an active-high `rst`. RAM is a byte array; a 4 GiB RAM
+  compiles, but shrink its `*_ADDR_WIDTH` localparam before simulating it.
