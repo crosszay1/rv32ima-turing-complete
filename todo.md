@@ -3,7 +3,8 @@
 The list has three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and
 housekeeping** (§16–§18).
 
-Status as of 2026-12-04. The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
+Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
+`c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
 16→32 sign/zero extenders for LB/LH/LBU/LHU (see §5). The register unit got debug outputs (`0c8277d`).
 The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
@@ -15,7 +16,7 @@ the PC component now has a **PC+4** output.
 ### What's next (in order)
 
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
-2. Fix the JMP-COND unit (§3: gating, JAL, JALR). The control unit now outputs Branch, Jump and JALR for it.
+2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
 3. Build the datapath muxes (§4) and the instruction memory (§5).
 4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
    `funct3` directly.
@@ -28,7 +29,7 @@ the PC component now has a **PC+4** output.
 | Instruction Decoder | Instruction (32) | opcode, rd, funct3, rs1, rs2, funct7, funct5, aq, rl, csr_addr | Only slices fields out. It doesn't make any control signals. |
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Has debug outputs (`0c8277d`). |
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855** (down from 13173 after the cleanup in `210685f`), mostly from the divider. |
-| JMP-COND unit | A, B, Op (funct3), PC, Shift | New PC, Override | Handles conditional branches only. |
+| JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). **Not yet tested.** |
 | PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
@@ -68,15 +69,17 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
       **ALU opcode** decider (minified version). Its output pin has no label. Per-case tests are in
       §11; ALU result tests are in §12.
 
-## 3. JMP-COND unit: needs gating, JAL and JALR
+## 3. JMP-COND unit: gating, JAL and JALR done (mk2)
 
-- [ ] **Add an enable / IsBranch input.** Right now `Override` depends only on funct3, A and B. That means
+- [x] **Add an enable / IsBranch input.** Right now `Override` depends only on funct3, A and B. That means
       any non-branch instruction whose funct3 bits happen to satisfy a condition would jump. For example,
       an ADD with funct3=000 where rs1 == rs2 looks like a BEQ.
-- [ ] **JAL**: an unconditional jump to PC + J-immediate. It needs a way to force `Override` on without the
+- [x] **JAL**: an unconditional jump to PC + J-immediate. It needs a way to force `Override` on without the
       COND unit.
-- [ ] **JALR**: target = `(rs1 + I-immediate) & ~1`. It isn't PC-relative, so the JMP unit's
+- [x] **JALR**: target = `(rs1 + I-immediate) & ~1`. It isn't PC-relative, so the JMP unit's
       `PC + Shift` adder needs a mux on its base input (PC or rs1). Clear bit 0 of the result.
+      Done in `c6f3c87`: the condition result is ANDed with Branch, Jump and JALR force `Override`,
+      the JMP unit muxes PC/rs1, and the `& ~1` part clears bit 0 for JALR.
 - [ ] Decide what happens on a misaligned target (one not divisible by 4): ignore it, or halt.
 
 ## 4. Datapath glue (muxes)
@@ -192,6 +195,9 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       applied inside).
 - [ ] Run the branch tests: BEQ, BNE, BLT, BGE, BLTU, BGEU, each taken and not taken, with forward and
       backward offsets.
+- [ ] Check gating: with Branch = Jump = JALR = 0, `Override` stays 0 for every funct3 and rs1/rs2.
+- [ ] JAL: `Override` = 1 and New PC = PC + J-imm, forward and backward.
+- [ ] JALR: New PC = `(rs1 + I-imm) & ~1`, including an odd sum (bit 0 must be cleared) and a negative imm.
 
 ## 14a. Memory unit
 
