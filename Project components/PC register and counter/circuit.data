@@ -8,7 +8,7 @@
   "menu_visible": true,
   "clock_speed": 3000,
   "dependencies": [],
-  "description": "Increments the PC by 4, every delay, or gets overwritten by an external command and jumps an instructed value.",
+  "description": "Our PC register and a simple counting circuit\nInputs:\n- Ovrw value (what to overwrite it with)\n- Ovrw Trigger (whether to overwrite it)\n- HOLD (if true, the PC does not increment that cycle)\nOutputs:\n- PC (Current PC value)\n- PC+4 (Current PC+4. AKA, the next PC value after the cycle)",
   "unused_u8": 0,
   "architecture_score": 0,
   "player_data": "",
