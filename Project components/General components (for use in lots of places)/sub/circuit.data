@@ -3,11 +3,11 @@
   "version": 16,
   "custom_id": 4454367751417391401,
   "unused_u32": 0,
-  "gate": 157,
-  "delay": 22,
+  "gate": 181,
+  "delay": 23,
   "menu_visible": true,
   "clock_speed": 10000,
-  "dependencies": [4775662231800232831],
+  "dependencies": [],
   "description": "Subtracts B from A and outputs the result",
   "unused_u8": 0,
   "architecture_score": 0,
@@ -55,7 +55,7 @@
     {"kind": "on", "pos": [9, 0], "rot": 1, "id": 2138539494511649551, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_output", "pos": [19, 4], "rot": 0, "id": 7713920348072766840, "label": "Sum", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [12, -6], "rot": 1, "id": 2361398610480134266, "label": "Disable", "custom_string": "", "settings": [3], "buffer_size": 0, "ui_order": -6, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "mux", "pos": [13, 4], "rot": 0, "id": 6602867886546239001, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "mux", "pos": [13, 4], "rot": 0, "id": 6602867886546239001, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": -9223372036854775808, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 7, "comment": "", "start": [8, 11], "segments": [[6, 1]]},
