@@ -1,7 +1,7 @@
 # RV32IMA CPU: TODO
 
 The list has three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and
-housekeeping** (§16–§18).
+housekeeping** (§16–§18). **§0** lists the bugs found in the Verilog export review on 2026-12-11. Fix those first.
 
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
@@ -15,6 +15,7 @@ the PC component now has a **PC+4** output.
 
 ### What's next (in order)
 
+0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it).
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
 3. Build the datapath muxes (§4) and the instruction memory (§5).
@@ -35,6 +36,78 @@ the PC component now has a **PC+4** output.
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
 | Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | One 2^32-byte RAM, byte-addressed, little-endian. 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). **Not yet tested.** No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
+
+---
+
+## 0. Bugs found in the Verilog export review (2026-12-11, commit `f0fac81`)
+
+Method: exported every schematic with `tools/tc2verilog.py` (as CI does), compiled with Icarus Verilog,
+read the modules the top-level CPU (`V0`) uses against the JSON, and simulated the key blocks with
+testbenches. Items are marked **[sim]** when a simulation proved them, and **[check in game]** when they
+depend on a pin width or pin position the converter might get wrong.
+
+### 0a. Confirmed bugs
+
+- [ ] **JMP unit: negative offsets are wrong [sim].** The adder gets `B = Imm[30:0]`, `Sub = Imm[31]`, so it
+      computes `PC − Imm[30:0]`, not `PC + Imm`. Example: JAL −8 at `0x100` → `0x80000108` (should be `0xF8`).
+      Every backward branch and loop breaks. Fix: feed all 32 bits of Imm to an `add` (Sub = 0).
+- [ ] **`32-bit maker` drops bit 0 [sim].** Bit 0 is tied to 0, and the `_0` input wire ends at (-8, -124)
+      without touching the pin. As a result, I-type and S-type immediates lose their low bit: `addi -1` adds
+      −2, `addi 2047` adds 2046, `srai 3` shifts by 2, and `sb x, 1(y)` stores to offset 0. B/J/U are fine
+      only because their bit 0 is always 0. Fix: reconnect `_0` inside `32-bit maker`.
+- [ ] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
+      (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`. Simpler fix: AND
+      with the constant `0xFFFFFFFE`.
+- [ ] **Instruction delay line in `V0`** (the circular-dependency workaround, `f0fac81`) breaks timing:
+  - [ ] An instruction runs one tick after it's fetched, while `Current_PC` has already moved on, so
+        AUIPC, JAL and branch targets are all **4 too high**.
+  - [ ] The JAL/JALR link value is the instruction's address **+ 8**.
+  - [ ] After a taken branch or jump, the instruction right after it still runs (an accidental delay slot).
+  - Proper fix: a separate instruction memory (ROM/program component) addressed by PC. This removes the
+    RAM loop that the delay line was added to break. See §5.
+- [ ] **Halt doesn't halt.** `HOLD` only freezes the PC, and the instruction delay line keeps loading, so
+      the instruction after an ECALL runs twice and then execution carries on. Halt needs a latch that
+      also stops the instruction register and register/memory writes.
+- [ ] **AMOs compute the wrong thing:**
+  - [ ] The ALU A mux only uses bit 0 of `ALU A select` (AUIPC → PC). Bit 1 (memory data, for AMOs) isn't
+        wired, so the ALU computes `rs1 op rs2` instead of `mem op rs2`.
+  - [ ] The Memory Unit's `Store Data` is always rs2, never the ALU result, so every AMO behaves like
+        AMOSWAP.
+  - [ ] The read and the write happen in the same tick with no sequencing (see §6, §7).
+- [ ] **SC.W always fails but still stores.** `SC output` is just the `IsSc` bit, so rd always gets 1, while
+      MemWrite is on for SC. There's no reservation register (§6), so any LR/SC retry loop never ends.
+
+### 0b. Check in game
+
+- [ ] **RAM in `V0`:** the JSON has `buffer_size: 0`, `settings [0,0,0]`, `little_endian: false` (on the RAM
+      and on every port), and no program. Check the size and endianness settings.
+- [ ] **Memory Unit `Enable` looks inverted.** It's wired to the 3-bit decoder's **disable** pin. In
+      simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
+      instruction triggers a load. Check which decoder pin the Enable wire lands on.
+- [ ] **SRA by a large register amount.** `asr` gets `B[7:0]` (`lsl` has a 5-bit static indexer in front of
+      it), so an rs2 with a low byte ≥ 32 gives all sign bits instead of shifting by `rs2 & 31`. SRAI is
+      fine. Fix: add the same 5-bit indexer.
+- [ ] **Width mismatches in `V0`:** the 8-/16-bit load ports into the Memory Unit's 32-bit `Load 8` /
+      `Load 16` pins, and the 1-bit `IsSc` into the 32-bit `SC output`. Inside the ALU, the 1-bit SLT/SLTU
+      outputs go into 32-bit switches. Check that the game zero-extends these.
+- [ ] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
+      `A extension unit` (2, near (25, −83)) and `M extension` (2, near (−118, −85)).
+
+### 0c. Verified OK in simulation (still test in game)
+
+- Control unit: every output is correct for all RV32IMA instructions, including ADDI with a negative
+  immediate, SRAI vs SRLI, all 11 AMOs, LR/SC, ECALL (Halt) and FENCE (a no-op). See §10/§11.
+- Immediate generator: B, J and U are correct; S is correct except for the bit-0 bug above.
+- COND unit: all 6 branch conditions are correct, including signed and unsigned edge cases. See §13.
+- Writeback mux (`Datapath`) and PC+4.
+
+### 0d. `tools/tc2verilog.py` bugs
+
+- [ ] Output pin width: it reads `cc_output` `settings[0]` as a width mode, but it's the **label
+      direction**. This made `register unit` `Output data A` export as 8 bits (it's 32 in game). Fix:
+      always take an output pin's width from its wire (line ~758).
+- [ ] `asr` is exported as a logical shift: the ternary mixes `$signed(...)` with an unsigned branch.
+- [ ] RAM ports are always exported little-endian; the RAM's `little_endian` flag is ignored.
 
 ---
 
