@@ -10,6 +10,11 @@ delays went **up** in the same commit (ALU 5855 → 13269, `V0` 5892 → 13287);
 Update 2026-12-12 (`edd11c8`): fixed all three `tc2verilog.py` bugs (§0d). A re-export of `edd11c8` (§0e) found
 a few more things to check in game. Loose wire ends are intentional (see [`docs/decisions.md`](docs/decisions.md)).
 
+Update 2026-12-12 (review of `06fddea`): every item was checked against a new export plus simulations. Two new
+bugs came out of `a34dc60`: the **ALU `Result` pin isn't connected** (the ALU always outputs 0), and the
+**Memory Unit's indexers cut down the load address**, not the load data. Both are in §0a; fix the ALU first,
+since no ALU or whole-CPU test means anything until then. Stale items in §3–§18 were updated.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -23,10 +28,12 @@ the PC component now has a **PC+4** output.
 ### What's next (in order)
 
 0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it). Five are fixed
-   in `a34dc60`. Next up: the JMP negative-offset and JALR `& ~1` bugs, then the instruction delay line.
+   in `a34dc60`. Next up: reconnect the ALU `Result` pin and fix the Memory Unit load addresses (both new,
+   2026-12-12), then the JMP negative-offset and JALR `& ~1` bugs, then the instruction delay line.
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
-3. Build the datapath muxes (§4) and the instruction memory (§5).
+3. Finish the datapath muxes (§4: only the ALU A mux's memory-data input is missing) and build the
+   instruction memory (§5).
 4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
    `funct3` directly.
 5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
@@ -36,13 +43,13 @@ the PC component now has a **PC+4** output.
 | Component | Inputs | Outputs | Notes |
 |---|---|---|---|
 | Instruction Decoder | Instruction (32) | opcode, rd, funct3, rs1, rs2, funct7, funct5, aq, rl, csr_addr | Only slices fields out. It doesn't make any control signals. |
-| register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Has debug outputs (`0c8277d`). |
-| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **13269** as of `a34dc60` (was 5855 after the cleanup in `210685f`; see §0b), mostly from the divider. |
+| register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Debug view: 32 memory probes, not output pins (`0c8277d`). |
+| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). **`Result` is not connected since `a34dc60`** (see §0a). Delay is **13269** as of `a34dc60` (was 5855 after the cleanup in `210685f`; see §0b), mostly from the divider. |
 | JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). **Not yet tested.** |
 | PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
-| Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | One 2^32-byte RAM, byte-addressed, little-endian (RAM flag set in `a34dc60`). `Enable` goes through a NOT gate into the decoder (fixed in `a34dc60`). 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). **Not yet tested.** No description. |
+| Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | One 2^32-byte RAM, byte-addressed, little-endian (RAM flag set in `a34dc60`). `Enable` goes through a NOT gate into the decoder (fixed in `a34dc60`). 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). **The `Load 8` / `Load 16` addresses are cut to 8/16 bits** (see §0a). **Not yet tested.** No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
 
 ---
@@ -56,17 +63,32 @@ depend on a pin width or pin position the converter might get wrong.
 
 ### 0a. Confirmed bugs
 
+- [ ] **ALU `Result` is not connected [sim] (new, from `a34dc60`).** The `Result` output was moved from
+      (46, −38) to (64, −37), and the new `splitter_word_4` at (44, −38) and four `splitter_bit_8`s lead
+      nowhere: no wire reaches the pin. The export has `Result = 0`, and `1 + 2` gives 0 in simulation. The pin
+      also moved on the component's outline, so in `V0` the ALU result wire now ends loose at (44, 33), and
+      `ALU_result` is a constant 0. Fix: wire the switch outputs back to `Result` (the splitters look
+      unfinished; delete them if they aren't needed), then reconnect the wire in `V0`. Probably also explains
+      the delay/gate changes in §0b.
+- [ ] **Memory Unit: the load addresses are cut down [check in game] (new, from `a34dc60`).** The 8/16-bit
+      static indexers added in `a34dc60` sit on `Address`, not on the load data: the `Load 8` port gets
+      `Address[7:0]` and `Load 16` gets `Address[15:0]`, so LB/LBU above address 255 and LH/LHU above 65535
+      read the wrong place. (`Load 32` and the store ports get the full address.) The load data still goes
+      straight into the extenders, hence the export's 32-bit → 8/16-bit warnings at (114, −118…−124). Fix: feed
+      the full address to every port and move the indexers onto the `Load 8` / `Load 16` data.
 - [ ] **JMP unit: negative offsets are wrong [sim].** The adder gets `B = Imm[30:0]`, `Sub = Imm[31]`, so it
       computes `PC − Imm[30:0]`, not `PC + Imm`. Example: JAL −8 at `0x100` → `0x80000108` (should be `0xF8`).
       Every backward branch and loop breaks. Fix: feed all 32 bits of Imm to an `add` (Sub = 0).
+      Still there on 2026-12-12 (re-simulated).
 - [x] **`32-bit maker` drops bit 0 [sim].** Bit 0 is tied to 0, and the `_0` input wire ends at (-8, -124)
       without touching the pin. As a result, I-type and S-type immediates lose their low bit: `addi -1` adds
       −2, `addi 2047` adds 2046, `srai 3` shifts by 2, and `sb x, 1(y)` stores to offset 0. B/J/U are fine
       only because their bit 0 is always 0. Fix: reconnect `_0` inside `32-bit maker`.
-      **Fixed in `a34dc60`** (the `_0` wire now reaches the pin). Re-run the I/S immediate tests.
+      **Fixed in `a34dc60`** (the `_0` wire now reaches the pin). Re-simulated 2026-12-12: `addi -1` →
+      `ffffffff`, `addi 2047` → `7ff`, S-type +1/−1 correct.
 - [ ] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
-      (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`. Simpler fix: AND
-      with the constant `0xFFFFFFFE`.
+      (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`, `0x1000 − 4` →
+      `0x100` (re-simulated 2026-12-12). Simpler fix: AND with the constant `0xFFFFFFFE`.
 - [ ] **Instruction delay line in `V0`** (the circular-dependency workaround, `f0fac81`) breaks timing:
   - [ ] An instruction runs one tick after it's fetched, while `Current_PC` has already moved on, so
         AUIPC, JAL and branch targets are all **4 too high**.
@@ -91,6 +113,8 @@ depend on a pin width or pin position the converter might get wrong.
 - [x] **RAM in `V0`:** the JSON has `buffer_size: 0`, `settings [0,0,0]`, `little_endian: false` (on the RAM
       and on every port), and no program. Check the size and endianness settings.
       **Fixed in `a34dc60`:** the RAM is now `little_endian: true`. Still no program loaded (see §5).
+- [ ] **RAM size in `V0`:** still `settings [0,0,0]`, `buffer_size 0` (the converter exports it as 1 byte).
+      Check the size in game.
 - [x] **Memory Unit `Enable` looks inverted.** It's wired to the 3-bit decoder's **disable** pin. In
       simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
       instruction triggers a load. Check which decoder pin the Enable wire lands on.
@@ -101,27 +125,29 @@ depend on a pin width or pin position the converter might get wrong.
 - [x] **Width mismatches in `V0`:** the 8-/16-bit load ports into the Memory Unit's 32-bit `Load 8` /
       `Load 16` pins, and the 1-bit `IsSc` into the 32-bit `SC output`. Inside the ALU, the 1-bit SLT/SLTU
       outputs go into 32-bit switches. Check that the game zero-extends these.
-      **Fixed in `a34dc60`:** the Memory Unit's load inputs now go through 8/16/32-bit static indexers, and the
-      `Datapath` `SC output` input is now 1 bit. The ALU also got new splitters on the `Result` path, so retest
-      SLT/SLTU (§12).
+      **Partly fixed in `a34dc60`:** the `Datapath` `SC output` input is now 1 bit. But the Memory Unit's new
+      indexers ended up on the address instead of the load data, and the ALU's new `Result` splitters left
+      `Result` unconnected: both are now bugs in §0a. Retest SLT/SLTU (§12) once `Result` is reconnected.
 - [x] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
       `A extension unit` (2, near (25, −83)) and `M extension` (2, near (−118, −85)).
       **Not a bug:** loose wires are kept on purpose, for readability (see
       [`docs/decisions.md`](docs/decisions.md)). The converter's "wire end touches no pin" warnings for them
       can be ignored.
-- [ ] **Delays went up in `a34dc60`:** RV32IMA ALU 5855 → 13269, `V0` 5892 → 13287, `register unit` 98 → 203,
-      JMP-COND unit mk2 21 → 51. (Gate counts went down.) Find out whether this is a real regression (for
-      example the new ALU `Result` splitters) or just the game recomputing delays, and get the ALU back to ~5855.
-      The re-export flags those splitters: a 32-bit net into an 8-bit `splitter_word_4` at (43, −38), and
-      2-bit nets into 8-bit `splitter_bit_8`s at x = 46…52, y −39…−24. Check their widths in game.
+- [ ] **Delays went up in `a34dc60`:** RV32IMA ALU 5855 → 13269, `V0` 5892 → 13287, JMP-COND unit mk2
+      98 → 203. (`register unit` went 10 → 9 and is back to 10 at HEAD. Gate counts went down: ALU
+      200372 → 129398.) The likely cause is the unconnected ALU `Result` (§0a): reconnect it first, then see
+      whether the ALU is back to ~5855. The re-export also flags the splitters on that path: a 32-bit net into
+      an 8-bit `splitter_word_4` at (43, −38), and 2-bit nets into 8-bit `splitter_bit_8`s at x = 46…52,
+      y −39…−24.
 
 ### 0c. Verified OK in simulation (still test in game)
 
 - Control unit: every output is correct for all RV32IMA instructions, including ADDI with a negative
   immediate, SRAI vs SRLI, all 11 AMOs, LR/SC, ECALL (Halt) and FENCE (a no-op). See §10/§11.
-- Immediate generator: B, J and U are correct; S was correct except for the bit-0 bug above (fixed in
-  `a34dc60`, re-simulate I and S).
+- Immediate generator: B, J and U are correct; I and S are correct again after `a34dc60` (re-simulated
+  2026-12-12).
 - COND unit: all 6 branch conditions are correct, including signed and unsigned edge cases. See §13.
+  Gating re-checked 2026-12-12: BEQ with Branch = 0 doesn't fire; with Branch = 1 it does.
 - Writeback mux (`Datapath`) and PC+4.
 
 ### 0d. `tools/tc2verilog.py` bugs
@@ -138,8 +164,8 @@ depend on a pin width or pin position the converter might get wrong.
 
 Ran `tools/tc2verilog.py -v` as CI does: 78 modules, 9 errors, 165 warnings, and Icarus compiles it cleanly.
 All 9 errors are the draft `8-bit RV-Divider`, which uses a component that isn't in the repo (the CPU doesn't
-use it). `register unit` `Output data A` now exports as 32 bits. The simulations in §0a/§0c were **not** re-run:
-re-check the I/S immediates and SLT/SLTU after `a34dc60`.
+use it). It was deleted in `f85ba0e`; at `06fddea` the export has 0 errors and 148 warnings. `register unit` `Output data A` now exports as 32 bits. The I/S immediates were re-simulated on 2026-12-12
+(correct). SLT/SLTU can't be retested until the ALU `Result` is reconnected (§0a).
 
 Still flagged in components the CPU uses (SRA/SRL and the ALU splitters are in §0b; loose wire ends are
 intentional and ignored):
@@ -152,6 +178,10 @@ intentional and ignored):
       32-bit switches at (−24, −88) and (−33, −80). Check in game.
 - [ ] `Memory Unit`: the net at (122, −123) has 5 drivers (`cc_input` + `switch_word`s), which the export ORs
       together. There's also a 3-/4-bit clash on the size decoder at (−110, 89) / (−121, 89). Check in game.
+  (The OR is harmless as long as the disabled load ports output 0. The 32→8/16-bit warnings at (114, …) are
+  the address bug in §0a.)
+- [ ] `V0`: wire end at (44, 33) touches no pin. This is the ALU result wire left behind when `Result` moved
+      (§0a). It is not one of the intentional loose wires.
 
 ---
 
@@ -175,6 +205,7 @@ Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3
 - [x] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
 - [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
 - [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
+      (But in simulation the all-zero instruction doesn't trigger Halt; see §16.)
 - [x] **Commit** the control unit wiring. Fixed in `04e2180` / `db51713`, promoted to `Project components/Control unit` in `210685f`.
 
 Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` STORE, `1100011` BRANCH,
@@ -201,9 +232,13 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 
 ## 4. Datapath glue (muxes)
 
-- [ ] **ALU A mux**: rs1 / PC / memory data.
-- [ ] **ALU B mux**: rs2 / immediate.
-- [ ] **Writeback mux** into register unit `Input data`:
+These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`, `Address mux`, and the
+`Datapath` component for writeback).
+
+- [ ] **ALU A mux**: rs1 / PC / memory data. rs1/PC works; the memory-data input is missing (only bit 0 of
+      `ALU A select` is used, see §0a AMOs).
+- [x] **ALU B mux**: rs2 / immediate.
+- [x] **Writeback mux** into register unit `Input data` (`Datapath`, WB sel 0–4 in this order):
   - ALU result (OP, OP-IMM, AUIPC)
   - load data (LOAD, LR, and the old memory value for AMOs)
   - **PC+4** (JAL, JALR)
@@ -252,24 +287,28 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [x] **Single-cycle or multi-cycle?** Decided (see [`docs/decisions.md`](docs/decisions.md)): accept the
       slow clock set by the ripple-array divider (ALU delay 5855, now 13269 — see §0b) for the first version.
 - [ ] After v1 works: replace the ripple-array divider with a carry-lookahead (log-time) divider.
-- [ ] **PC stall/enable.** The PC is a `delay_line_word`, so it advances every tick and has no enable. AMOs
-      (and a multi-cycle divider) need a way to hold the PC. Replace it with a `register_word` plus
-      load-enable, or add a hold mux.
+- [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
+      `cc926fd`), currently driven by Halt. AMOs (and a multi-cycle divider) still need a sequencer that drives
+      it, and the instruction delay line in `V0` doesn't hold with it (§0a).
 - [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
 
 ## 8. SYSTEM / FENCE / CSR
 
-- [ ] FENCE / FENCE.I: decode them as a NOP.
+- [x] FENCE / FENCE.I: decode them as a NOP. (Simulated: FENCE gives Halt = 0 and no writes.)
 - [ ] ECALL / EBREAK: at minimum, use them as a **halt** signal so test programs can stop the simulation.
+      The decode side is done (ECALL gives Halt = 1); the halt itself doesn't stop the CPU yet (§0a).
 - [ ] Decide whether to support Zicsr. The decoder already outputs `csr_addr`, but RV32IMA doesn't require
       CSRs. If they're left out, remove the output or mark it unused.
 
 ## 9. Top-level CPU
 
-- [ ] Build the top-level circuit that wires everything together: PC → instruction memory → decoder →
+- [x] Build the top-level circuit that wires everything together: PC → instruction memory → decoder →
       control + immediate generator + register unit → ALU / JMP-COND → memory → writeback → PC.
+      Built as `V0` (`6b894c5`). It fetches from the data RAM through a delay line until there's a real
+      instruction memory (§0a, §5).
 - [ ] Add debug outputs (PC, current instruction, x1–x31 or a selectable register, halt) so the CPU can be
-      watched in TC. The register unit already has some (`0c8277d`).
+      watched in TC. `V0` has no output pins yet. The register unit has 32 memory probes (`0c8277d`), not
+      output pins.
 
 ---
 
@@ -347,9 +386,11 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 
 - [x] **Write down the ALU's 5-bit opcode table.** Done in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md)
       (0=ADD … 22=SWAP).
-- [ ] Write down exactly when **Halt** fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?).
-- [ ] Write down what **Address select** means. It's wired straight to one class-decoder line
-      (probably AMO, so the memory address comes from rs1 directly). **Branch** is also a raw class line.
+- [ ] Write down exactly when **Halt** fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?). In simulation
+      ECALL fires it, but the all-zero instruction (an illegal opcode) does **not**, which contradicts the
+      "illegal opcodes → Halt" note in §1. Decide which is intended.
+- [ ] Write down what **Address select** means. In `V0` it drives the `Address mux`: 1 = rs1 (AMO/LR/SC),
+      0 = ALU result (normal loads/stores). **Branch** is also a raw class line.
 - [ ] Write down that `aq` / `rl` are ignored, since this is a single in-order core.
 - [ ] Add a root `README.md`: project overview, the component list, a link to the ALU opcode table in
       `docs/ALU/opcodes.md`, and the control-signal table from §1.
@@ -371,9 +412,9 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       `Immediate Generator (parts & drafts)`, but the finished component is still
       `Project components/Intermediete generator` (and the draft inside the parts folder is too). Its output pin
       and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
-- [ ] Delete the leftover local folder `Project components/Intermediete generator parts & drafts/`. It holds
-      only ignored backup files.
+- [x] Delete the leftover local folder `Project components/Intermediete generator parts & drafts/`. It holds
+      only ignored backup files. (Gone as of 2026-12-12.)
 - [ ] Delete `Project components/Memory Unit/spec.isa`. It's TC's sample ISA file (mov/jmp), not part of
-      this project.
+      this project. `V0/spec.isa` is the same sample file; delete it too unless the game needs it there.
 - [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
       copy lives in `Project components/Control unit`, or delete it so the two don't drift apart.
