@@ -601,7 +601,8 @@ class Emitter:
             o("out", "%s %s (%s %% %d)" % (i("in"), "<<" if k == "lsl" else ">>", i("amount"), w))
         elif k == "asr":
             w = W()
-            o("out", "(%s < %d) ? ($signed(%s) >>> %s) : {%d{%s[%d]}}"
+            # both branches signed: one unsigned operand makes the whole ?: unsigned, and >>> logical
+            o("out", "(%s < %d) ? ($signed(%s) >>> %s) : $signed({%d{%s[%d]}})"
               % (i("amount"), w, i("in"), i("amount"), w, i("in"), w - 1) if w > 1 else i("in"))
         elif k in ("rol", "ror"):
             w = W()
@@ -683,7 +684,7 @@ class Emitter:
             self.nl.report(self.sch, "no Verilog for component kind '%s'" % k)
 
     def emit_ram(self, ci, ram):
-        """RAM block plus the load/store ports stacked on it (byte array, ports little endian)."""
+        """RAM block plus the load/store ports stacked on it (byte array, byte order from the RAM)."""
         nl = self.nl
         c = ram["c"]
         ports = [p for p in nl.comps if p["kind"] in ("load_port", "store_port")
@@ -697,7 +698,7 @@ class Emitter:
         size = max(1, c["buffer_size"])
         aw = max(1, (size - 1).bit_length())
         m = ram["name"]
-        little = True  # the game's ports read and write little endian by default
+        little = bool(c.get("little_endian", True))  # the RAM's setting; its ports' flags are unused
         self.decls.append("    localparam %s_ADDR_WIDTH = %d;  // %d bytes" % (m, aw, size))
         self.decls.append("    reg [7:0] %s_mem [0:(1<<%s_ADDR_WIDTH)-1];" % (m, m))
         L = self.lines
@@ -755,8 +756,10 @@ def prepare_ports(sch):
         d = "input" if c["kind"] in PORT_IN else "output"
         fixed = {"level_input_1_pin": 1, "level_output_1_pin": 1}.get(c["kind"])
         w = fixed or (c["word_size"] if c["word_size"] > 0 else "A")
-        if c["kind"] == "cc_output" and c["settings"][:1] == [0]:
-            w = "A"  # size mode 0: the pin takes the width of the wire that drives it
+        if c["kind"] == "cc_output":
+            # An output pin takes the width of the wire that drives it. Its word_size is often a
+            # stale 8, and settings[0] is the label direction, not a size mode.
+            w = "A"
         name = names.take(ident(c["label"], "in" if d == "input" else "out"))
         c["_port"] = name
         ports.append([d, name, w, c])
