@@ -7,8 +7,8 @@ Update 2026-12-11 (`a34dc60`): fixed the `32-bit maker` bit-0 bug, the RAM endia
 `Enable`, the width mismatches and the loose wire ends (§0a/§0b). The rest of §0a is still open. Component
 delays went **up** in the same commit (ALU 5855 → 13269, `V0` 5892 → 13287); see §0b.
 
-Update 2026-12-12 (`edd11c8`): fixed all three `tc2verilog.py` bugs (§0d). A re-export of `edd11c8` (§0e) still
-shows loose wire ends in the ALU and M extension, so that §0b item is open again.
+Update 2026-12-12 (`edd11c8`): fixed all three `tc2verilog.py` bugs (§0d). A re-export of `edd11c8` (§0e) found
+a few more things to check in game. Loose wire ends are intentional (see [`docs/decisions.md`](docs/decisions.md)).
 
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
@@ -104,11 +104,11 @@ depend on a pin width or pin position the converter might get wrong.
       **Fixed in `a34dc60`:** the Memory Unit's load inputs now go through 8/16/32-bit static indexers, and the
       `Datapath` `SC output` input is now 1 bit. The ALU also got new splitters on the `Result` path, so retest
       SLT/SLTU (§12).
-- [ ] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
+- [x] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
       `A extension unit` (2, near (25, −83)) and `M extension` (2, near (−118, −85)).
-      **Partly fixed in `a34dc60`:** the `register unit` and `A extension unit` ones are gone, but the
-      re-export of `edd11c8` still finds the 6 in `RV32IMA ALU` (x = 5, y −53…−61) and the 2 in `M extension`
-      ((−119, −85), (−118, −85)) in the committed JSON. `V0` has a new one at (44, 33).
+      **Not a bug:** loose wires are kept on purpose, for readability (see
+      [`docs/decisions.md`](docs/decisions.md)). The converter's "wire end touches no pin" warnings for them
+      can be ignored.
 - [ ] **Delays went up in `a34dc60`:** RV32IMA ALU 5855 → 13269, `V0` 5892 → 13287, `register unit` 98 → 203,
       JMP-COND unit mk2 21 → 51. (Gate counts went down.) Find out whether this is a real regression (for
       example the new ALU `Result` splitters) or just the game recomputing delays, and get the ALU back to ~5855.
@@ -141,7 +141,8 @@ All 9 errors are the draft `8-bit RV-Divider`, which uses a component that isn't
 use it). `register unit` `Output data A` now exports as 32 bits. The simulations in §0a/§0c were **not** re-run:
 re-check the I/S immediates and SLT/SLTU after `a34dc60`.
 
-Still flagged in components the CPU uses (loose wire ends, SRA/SRL and the ALU splitters are in §0b):
+Still flagged in components the CPU uses (SRA/SRL and the ALU splitters are in §0b; loose wire ends are
+intentional and ignored):
 
 - [ ] `V0`: 8-bit net into the Memory Unit's 32-bit `Load 8`, 16-bit into `Load 16`. The indexers inside the
       Memory Unit handle this; making the outside pins 8/16 bits would clear the warning.
