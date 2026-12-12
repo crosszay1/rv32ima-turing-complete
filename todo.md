@@ -7,6 +7,9 @@ Update 2026-12-11 (`a34dc60`): fixed the `32-bit maker` bit-0 bug, the RAM endia
 `Enable`, the width mismatches and the loose wire ends (§0a/§0b). The rest of §0a is still open. Component
 delays went **up** in the same commit (ALU 5855 → 13269, `V0` 5892 → 13287); see §0b.
 
+Update 2026-12-12 (`edd11c8`): fixed all three `tc2verilog.py` bugs (§0d). A re-export of `edd11c8` (§0e) still
+shows loose wire ends in the ALU and M extension, so that §0b item is open again.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -92,21 +95,25 @@ depend on a pin width or pin position the converter might get wrong.
       simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
       instruction triggers a load. Check which decoder pin the Enable wire lands on.
       **Fixed in `a34dc60`:** `Enable` now goes through a `not_bit` first. Test it (§14a).
-- [ ] **SRA by a large register amount.** `asr` gets `B[7:0]` (`lsl` has a 5-bit static indexer in front of
-      it), so an rs2 with a low byte ≥ 32 gives all sign bits instead of shifting by `rs2 & 31`. SRAI is
-      fine. Fix: add the same 5-bit indexer.
+- [ ] **SRA/SRL by a large register amount.** `asr` and `lsr` get `B[7:0]` (`lsl` has a 5-bit static
+      indexer in front of it), so an rs2 with a low byte ≥ 32 gives all sign bits (SRA) or 0 (SRL) instead
+      of shifting by `rs2 & 31`. SRAI/SRLI are fine. Fix: add the same 5-bit indexer in front of both.
 - [x] **Width mismatches in `V0`:** the 8-/16-bit load ports into the Memory Unit's 32-bit `Load 8` /
       `Load 16` pins, and the 1-bit `IsSc` into the 32-bit `SC output`. Inside the ALU, the 1-bit SLT/SLTU
       outputs go into 32-bit switches. Check that the game zero-extends these.
       **Fixed in `a34dc60`:** the Memory Unit's load inputs now go through 8/16/32-bit static indexers, and the
       `Datapath` `SC output` input is now 1 bit. The ALU also got new splitters on the `Result` path, so retest
       SLT/SLTU (§12).
-- [x] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
+- [ ] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
       `A extension unit` (2, near (25, −83)) and `M extension` (2, near (−118, −85)).
-      **Fixed in `a34dc60`.**
+      **Partly fixed in `a34dc60`:** the `register unit` and `A extension unit` ones are gone, but the
+      re-export of `edd11c8` still finds the 6 in `RV32IMA ALU` (x = 5, y −53…−61) and the 2 in `M extension`
+      ((−119, −85), (−118, −85)) in the committed JSON. `V0` has a new one at (44, 33).
 - [ ] **Delays went up in `a34dc60`:** RV32IMA ALU 5855 → 13269, `V0` 5892 → 13287, `register unit` 98 → 203,
       JMP-COND unit mk2 21 → 51. (Gate counts went down.) Find out whether this is a real regression (for
       example the new ALU `Result` splitters) or just the game recomputing delays, and get the ALU back to ~5855.
+      The re-export flags those splitters: a 32-bit net into an 8-bit `splitter_word_4` at (43, −38), and
+      2-bit nets into 8-bit `splitter_bit_8`s at x = 46…52, y −39…−24. Check their widths in game.
 
 ### 0c. Verified OK in simulation (still test in game)
 
@@ -126,6 +133,24 @@ depend on a pin width or pin position the converter might get wrong.
       Fixed 2026-12-12: both branches are `$signed` now (checked in Icarus: `80000010 >>> 4` = `f8000001`).
 - [x] RAM ports are always exported little-endian; the RAM's `little_endian` flag is ignored. (Harmless for
       `V0` now that its RAM is little-endian, but still wrong.) Fixed 2026-12-12: the RAM's flag sets the byte order.
+
+### 0e. Re-export of `edd11c8` (2026-12-12)
+
+Ran `tools/tc2verilog.py -v` as CI does: 78 modules, 9 errors, 165 warnings, and Icarus compiles it cleanly.
+All 9 errors are the draft `8-bit RV-Divider`, which uses a component that isn't in the repo (the CPU doesn't
+use it). `register unit` `Output data A` now exports as 32 bits. The simulations in §0a/§0c were **not** re-run:
+re-check the I/S immediates and SLT/SLTU after `a34dc60`.
+
+Still flagged in components the CPU uses (loose wire ends, SRA/SRL and the ALU splitters are in §0b):
+
+- [ ] `V0`: 8-bit net into the Memory Unit's 32-bit `Load 8`, 16-bit into `Load 16`. The indexers inside the
+      Memory Unit handle this; making the outside pins 8/16 bits would clear the warning.
+- [ ] `Datapath`: 1-bit net into a 32-bit `switch_word` at (−49, −20), a side effect of the 1-bit `SC output`.
+      Check that the game zero-extends it.
+- [ ] `register unit`: 32-bit nets into 5-bit custom inputs at (8, −112) and (−29, −80), and 5-bit nets into
+      32-bit switches at (−24, −88) and (−33, −80). Check in game.
+- [ ] `Memory Unit`: the net at (122, −123) has 5 drivers (`cc_input` + `switch_word`s), which the export ORs
+      together. There's also a 3-/4-bit clash on the size decoder at (−110, 89) / (−121, 89). Check in game.
 
 ---
 
