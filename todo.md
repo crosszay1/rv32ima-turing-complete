@@ -51,7 +51,7 @@ depend on a pin width or pin position the converter might get wrong.
 - [ ] **JMP unit: negative offsets are wrong [sim].** The adder gets `B = Imm[30:0]`, `Sub = Imm[31]`, so it
       computes `PC − Imm[30:0]`, not `PC + Imm`. Example: JAL −8 at `0x100` → `0x80000108` (should be `0xF8`).
       Every backward branch and loop breaks. Fix: feed all 32 bits of Imm to an `add` (Sub = 0).
-- [ ] **`32-bit maker` drops bit 0 [sim].** Bit 0 is tied to 0, and the `_0` input wire ends at (-8, -124)
+- [x] **`32-bit maker` drops bit 0 [sim].** Bit 0 is tied to 0, and the `_0` input wire ends at (-8, -124)
       without touching the pin. As a result, I-type and S-type immediates lose their low bit: `addi -1` adds
       −2, `addi 2047` adds 2046, `srai 3` shifts by 2, and `sb x, 1(y)` stores to offset 0. B/J/U are fine
       only because their bit 0 is always 0. Fix: reconnect `_0` inside `32-bit maker`.
@@ -79,9 +79,9 @@ depend on a pin width or pin position the converter might get wrong.
 
 ### 0b. Check in game
 
-- [ ] **RAM in `V0`:** the JSON has `buffer_size: 0`, `settings [0,0,0]`, `little_endian: false` (on the RAM
+- [x] **RAM in `V0`:** the JSON has `buffer_size: 0`, `settings [0,0,0]`, `little_endian: false` (on the RAM
       and on every port), and no program. Check the size and endianness settings.
-- [ ] **Memory Unit `Enable` looks inverted.** It's wired to the 3-bit decoder's **disable** pin. In
+- [x] **Memory Unit `Enable` looks inverted.** It's wired to the 3-bit decoder's **disable** pin. In
       simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
       instruction triggers a load. Check which decoder pin the Enable wire lands on.
 - [ ] **SRA by a large register amount.** `asr` gets `B[7:0]` (`lsl` has a 5-bit static indexer in front of
@@ -90,7 +90,7 @@ depend on a pin width or pin position the converter might get wrong.
 - [ ] **Width mismatches in `V0`:** the 8-/16-bit load ports into the Memory Unit's 32-bit `Load 8` /
       `Load 16` pins, and the 1-bit `IsSc` into the 32-bit `SC output`. Inside the ALU, the 1-bit SLT/SLTU
       outputs go into 32-bit switches. Check that the game zero-extends these.
-- [ ] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
+- [x] **Loose wire ends:** `RV32IMA ALU` (6, near x = 5, y −53…−61), `register unit` (3, next to Reg 0),
       `A extension unit` (2, near (25, −83)) and `M extension` (2, near (−118, −85)).
 
 ### 0c. Verified OK in simulation (still test in game)

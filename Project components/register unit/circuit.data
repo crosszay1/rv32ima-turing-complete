@@ -3,8 +3,8 @@
   "version": 16,
   "custom_id": 674289273218504794,
   "unused_u32": 0,
-  "gate": 15568,
-  "delay": 10,
+  "gate": 19306,
+  "delay": 9,
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [5495332452904397189, 1164878796987895143],
@@ -623,6 +623,8 @@
     {"color": 0, "comment": "", "start": [82, 8], "segments": [[2, 3]]},
     {"color": 0, "comment": "", "start": [82, 11], "segments": [[2, 5]]},
     {"color": 7, "comment": "", "start": [110, -110], "segments": [[4, 35]]},
-    {"color": 7, "comment": "", "start": [110, -110], "segments": [[2, 113], [4, 30]]}
+    {"color": 7, "comment": "", "start": [110, -110], "segments": [[2, 113], [4, 30]]},
+    {"color": 7, "comment": "", "start": [-17, 12], "segments": [[2, 1]]},
+    {"color": 7, "comment": "", "start": [12, 13], "segments": [[6, 1]]}
   ]
 }
