@@ -29,7 +29,7 @@ the PC component now has a **PC+4** output.
 
 0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it). Five are fixed
    in `a34dc60`. Next up: reconnect the ALU `Result` pin and fix the Memory Unit load addresses (both new,
-   2026-12-12), then the JMP negative-offset and JALR `& ~1` bugs, then the instruction delay line.
+   2026-12-12), then the JMP negative-offset and JALR `& ~1` bugs. (The instruction delay line and Halt were fixed 2026-12-12.)
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
 3. Finish the datapath muxes (§4: only the ALU A mux's memory-data input is missing) and build the
@@ -89,16 +89,20 @@ depend on a pin width or pin position the converter might get wrong.
 - [ ] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
       (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`, `0x1000 − 4` →
       `0x100` (re-simulated 2026-12-12). Simpler fix: AND with the constant `0xFFFFFFFE`.
-- [ ] **Instruction delay line in `V0`** (the circular-dependency workaround, `f0fac81`) breaks timing:
-  - [ ] An instruction runs one tick after it's fetched, while `Current_PC` has already moved on, so
-        AUIPC, JAL and branch targets are all **4 too high**.
-  - [ ] The JAL/JALR link value is the instruction's address **+ 8**.
-  - [ ] After a taken branch or jump, the instruction right after it still runs (an accidental delay slot).
-  - Proper fix: a separate instruction memory (ROM/program component) addressed by PC. This removes the
-    RAM loop that the delay line was added to break. See §5.
-- [ ] **Halt doesn't halt.** `HOLD` only freezes the PC, and the instruction delay line keeps loading, so
-      the instruction after an ECALL runs twice and then execution carries on. Halt needs a latch that
-      also stops the instruction register and register/memory writes.
+- [x] **Instruction delay line in `V0`** (the circular-dependency workaround, `f0fac81`) broke timing.
+      **Fixed 2026-12-12 [sim]**, keeping the delay line (now labelled `Instruction register`, right of the
+      JMP unit). Check it in game.
+  - [x] Targets were 4 too high: an `Executing PC` adder (`PC + (−4)`, top, right of the PC) now feeds the
+        JMP unit and the ALU A mux. While a fetched instruction runs, `Current PC` is always its address + 4.
+  - [x] Link was the address + 8: the Datapath's `PC_4` input now takes `Current PC`. The PC component's
+        `PC+4` output is unused.
+  - [x] Delay slot: a `Flush mux` puts a NOP (`addi x0,x0,0`) into the instruction register when
+        `Override` is on, so a taken branch or jump costs one bubble tick.
+  - Simulated: AUIPC, JAL link, forward JAL/BEQ (skipped instructions don't run) and ECALL all correct.
+  - A separate instruction memory (§5) would still remove the bubble and the delay line.
+- [x] **Halt doesn't halt.** **Fixed 2026-12-12 [sim]:** a `Halt hold mux` feeds the instruction register
+      its own output while `HOLD` is on, so ECALL stays latched (PC frozen, no register or memory writes)
+      and nothing after it runs. Check in game.
 - [ ] **AMOs compute the wrong thing:**
   - [ ] The ALU A mux only uses bit 0 of `ALU A select` (AUIPC → PC). Bit 1 (memory data, for AMOs) isn't
         wired, so the ALU computes `rs1 op rs2` instead of `mem op rs2`.
@@ -289,14 +293,14 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] After v1 works: replace the ripple-array divider with a carry-lookahead (log-time) divider.
 - [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
       `cc926fd`), currently driven by Halt. AMOs (and a multi-cycle divider) still need a sequencer that drives
-      it, and the instruction delay line in `V0` doesn't hold with it (§0a).
+      it. The instruction register in `V0` holds with it (2026-12-12).
 - [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
 
 ## 8. SYSTEM / FENCE / CSR
 
 - [x] FENCE / FENCE.I: decode them as a NOP. (Simulated: FENCE gives Halt = 0 and no writes.)
 - [ ] ECALL / EBREAK: at minimum, use them as a **halt** signal so test programs can stop the simulation.
-      The decode side is done (ECALL gives Halt = 1); the halt itself doesn't stop the CPU yet (§0a).
+      The decode side is done (ECALL gives Halt = 1), and since 2026-12-12 Halt latches and stops the CPU (§0a).
 - [ ] Decide whether to support Zicsr. The decoder already outputs `csr_addr`, but RV32IMA doesn't require
       CSRs. If they're left out, remove the output or mark it unused.
 
