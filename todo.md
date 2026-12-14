@@ -134,9 +134,12 @@ depend on a pin width or pin position the converter might get wrong.
       simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
       instruction triggers a load. Check which decoder pin the Enable wire lands on.
       **Fixed in `a34dc60`:** `Enable` now goes through a `not_bit` first. Test it (§14a).
-- [ ] **SRA/SRL by a large register amount.** `asr` and `lsr` get `B[7:0]` (`lsl` has a 5-bit static
+- [x] **SRA/SRL by a large register amount.** `asr` and `lsr` get `B[7:0]` (`lsl` has a 5-bit static
       indexer in front of it), so an rs2 with a low byte ≥ 32 gives all sign bits (SRA) or 0 (SRL) instead
       of shifting by `rs2 & 31`. SRAI/SRLI are fine. Fix: add the same 5-bit indexer in front of both.
+      **Fixed 2026-12-14 [sim]:** both now have a 5-bit static indexer. SRL/SRA/SLL by 32, 33, 36, 255 and
+      `0xFFFFFFE4` shift by `rs2 & 31` (by 32 → unchanged). The export's "5-bit net into 8-bit `amount`"
+      warnings for `asr`/`lsr` are harmless (`lsl` always had one).
 - [x] **Width mismatches in `V0`:** the 8-/16-bit load ports into the Memory Unit's 32-bit `Load 8` /
       `Load 16` pins, and the 1-bit `IsSc` into the 32-bit `SC output`. Inside the ALU, the 1-bit SLT/SLTU
       outputs go into 32-bit switches. Check that the game zero-extends these.
@@ -362,8 +365,8 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
   - [ ] DIV/REM by zero: DIV → `0xFFFFFFFF`, DIVU → `0xFFFFFFFF`, REM/REMU → the dividend.
   - [ ] Signed overflow: `0x80000000 / -1` → `0x80000000`, and the REM is 0.
   - [ ] MULH, MULHSU and MULHU with negative operands. MULH was patched once already (`a1bed48`).
-  - [ ] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
-        fixed in `9c9f3b1`, so retest it.
+  - [x] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
+        fixed in `9c9f3b1`, so retest it. Correct in simulation after the 2026-12-14 indexer fix (§0b).
   - [x] SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`. Correct in simulation after `a469189`.
 
 ## 13. JMP-COND unit

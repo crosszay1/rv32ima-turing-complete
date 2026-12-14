@@ -69,7 +69,7 @@
     {"kind": "add", "pos": [2, -12], "rot": 0, "id": 118974500784013013, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [0, -1], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "not_word", "pos": [-2, -11], "rot": 0, "id": 7622806568899017690, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "on", "pos": [-3, -14], "rot": 0, "id": 3932568799603010279, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "asr", "pos": [0, -9], "rot": 0, "id": 4018889000412847549, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "asr", "pos": [1, -9], "rot": 0, "id": 4018889000412847549, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "switch_word", "pos": [40, -22], "rot": 0, "id": 2733626299555471134, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "switch_word", "pos": [40, -19], "rot": 0, "id": 7975572608204982278, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "switch_word", "pos": [40, -16], "rot": 0, "id": 983782058234323528, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
@@ -77,7 +77,9 @@
     {"kind": "switch_word", "pos": [40, -9], "rot": 0, "id": 3091710662775484541, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "custom", "pos": [-5, -69], "rot": 0, "id": 4561028077030292012, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 5495332452904397189, "custom_word_sizes": []},
     {"kind": "custom", "pos": [46, 6], "rot": 0, "id": 3082616350513469820, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 611514912512959946, "custom_word_sizes": []},
-    {"kind": "custom", "pos": [37, 16], "rot": 0, "id": 8344383215610537901, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4350216168069367167, "custom_word_sizes": []}
+    {"kind": "custom", "pos": [37, 16], "rot": 0, "id": 8344383215610537901, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4350216168069367167, "custom_word_sizes": []},
+    {"kind": "static_indexer", "pos": [-7, -8], "rot": 0, "id": 3378931523685643291, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 5, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "static_indexer", "pos": [-7, -21], "rot": 0, "id": 5382723402582009267, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 5, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 4, "comment": "", "start": [43, -38], "segments": [[4, 1]]},
@@ -107,8 +109,8 @@
     {"color": 7, "comment": "", "start": [-4, -13], "segments": [[0, 5]]},
     {"color": 7, "comment": "", "start": [2, -14], "segments": [[4, 4]]},
     {"color": 4, "comment": "SUB (1000)", "start": [39, -12], "segments": [[4, 35]]},
-    {"color": 7, "comment": "", "start": [-4, -10], "segments": [[0, 3]]},
-    {"color": 4, "comment": "SRA (1101)", "start": [39, -9], "segments": [[4, 37]]},
+    {"color": 7, "comment": "", "start": [-4, -10], "segments": [[0, 4]]},
+    {"color": 4, "comment": "SRA (1101)", "start": [39, -9], "segments": [[4, 36]]},
     {"color": 4, "comment": "", "start": [43, -9], "segments": [[6, 3]]},
     {"color": 4, "comment": "", "start": [42, -9], "segments": [[0, 1]]},
     {"color": 4, "comment": "", "start": [43, -12], "segments": [[4, 1]]},
@@ -214,7 +216,7 @@
     {"color": 6, "comment": "", "start": [-12, -30], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [-12, -24], "segments": [[6, 3]]},
     {"color": 6, "comment": "", "start": [-1, -24], "segments": [[4, 11]]},
-    {"color": 6, "comment": "", "start": [-12, -21], "segments": [[0, 11]]},
+    {"color": 6, "comment": "", "start": [-12, -21], "segments": [[0, 3]]},
     {"color": 6, "comment": "", "start": [-12, -24], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [-12, -18], "segments": [[6, 3]]},
     {"color": 6, "comment": "", "start": [-12, -18], "segments": [[0, 11]]},
@@ -222,7 +224,7 @@
     {"color": 6, "comment": "", "start": [-12, -18], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [-12, -11], "segments": [[0, 9]]},
     {"color": 6, "comment": "", "start": [-12, -15], "segments": [[2, 4]]},
-    {"color": 6, "comment": "", "start": [-12, -8], "segments": [[0, 11]]},
+    {"color": 6, "comment": "", "start": [-12, -8], "segments": [[0, 3]]},
     {"color": 6, "comment": "", "start": [-12, -11], "segments": [[2, 3]]},
     {"color": 6, "comment": "", "start": [1, -11], "segments": [[4, 1]]},
     {"color": 7, "comment": "", "start": [-4, -13], "segments": [[2, 3]]},
@@ -245,6 +247,8 @@
     {"color": 7, "comment": "", "start": [-4, 4], "segments": [[2, 7]]},
     {"color": 6, "comment": "", "start": [-12, 12], "segments": [[6, 7]]},
     {"color": 6, "comment": "", "start": [40, 12], "segments": [[4, 52]]},
-    {"color": 7, "comment": "", "start": [-4, -50], "segments": [[4, 5]]}
+    {"color": 7, "comment": "", "start": [-4, -50], "segments": [[4, 5]]},
+    {"color": 6, "comment": "", "start": [-5, -8], "segments": [[0, 5]]},
+    {"color": 6, "comment": "", "start": [-5, -21], "segments": [[0, 4]]}
   ]
 }
