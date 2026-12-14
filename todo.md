@@ -362,9 +362,15 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 
 - [ ] **Check the ALU's result for every op** before connecting it up. Commit `0bbccd5` says the RV32IM ALU
       was "untested", and the A extension merge (`24bc061`) hasn't been tested either. Edge cases:
-  - [ ] DIV/REM by zero: DIV → `0xFFFFFFFF`, DIVU → `0xFFFFFFFF`, REM/REMU → the dividend.
-  - [ ] Signed overflow: `0x80000000 / -1` → `0x80000000`, and the REM is 0.
-  - [ ] MULH, MULHSU and MULHU with negative operands. MULH was patched once already (`a1bed48`).
+  - [x] DIV/REM by zero: DIV → `0xFFFFFFFF`, DIVU → `0xFFFFFFFF`, REM/REMU → the dividend.
+  - [x] Signed overflow: `0x80000000 / -1` → `0x80000000`, and the REM is 0.
+  - [x] MULH, MULHSU and MULHU with negative operands. MULH was patched once already (`a1bed48`).
+  - All 8 M ops correct in simulation on 2026-12-14 (3100 edge + random cases each, against a reference
+    model). Bugs found and fixed first: `sub`'s `not_word` was fixed at 8 bits, so every divider subtract
+    was wrong (`30e3ab3`); the MUL, MULH and MULHU static indexers were 31 bits wide, dropping bit 31
+    (`d14e927`); MULHU's `mul` took plain 32-bit inputs, so its high half was always 0 (32→64 zero
+    extenders added, not yet committed). Check one MULHU in game (`0xFFFFFFFF × 0xFFFFFFFF` →
+    `0xFFFFFFFE`) to confirm the game's auto-width `mul` gives a 64-bit product.
   - [x] SRA with shift amounts ≥ 32. Only the low 5 bits of B should be used. The SRA shift pin had to be
         fixed in `9c9f3b1`, so retest it. Correct in simulation after the 2026-12-14 indexer fix (§0b).
   - [x] SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`. Correct in simulation after `a469189`.
