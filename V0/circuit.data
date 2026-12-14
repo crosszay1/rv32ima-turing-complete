@@ -3,7 +3,7 @@
   "version": 16,
   "custom_id": 1651641167968103379,
   "unused_u32": 0,
-  "gate": 240551,
+  "gate": 277991,
   "delay": 5965,
   "menu_visible": true,
   "clock_speed": 10000,
@@ -303,11 +303,13 @@
     {"color": 7, "comment": "Override (flush)", "start": [57, 38], "segments": [[0, 8], [2, 2]]},
     {"color": 5, "comment": "NOP (addi x0,x0,0)", "start": [65, 44], "segments": [[6, 2]]},
     {"color": 5, "comment": "", "start": [68, 41], "segments": [[0, 1], [2, 3], [0, 2]]},
-    {"color": 0, "comment": "HOLD (Halt)", "start": [-36, 2], "segments": [[6, 13], [0, 107], [2, 54]]},
     {"color": 5, "comment": "", "start": [74, 44], "segments": [[2, 2]]},
     {"color": 6, "comment": "Instruction", "start": [74, 52], "segments": [[2, 1], [4, 7], [6, 6]]},
     {"color": 6, "comment": "Instruction", "start": [67, 47], "segments": [[4, 55]]},
     {"color": 6, "comment": "", "start": [67, 47], "segments": [[0, 3], [6, 2], [0, 1]]},
-    {"color": 5, "comment": "", "start": [28, 5], "segments": [[4, 1]]}
+    {"color": 5, "comment": "", "start": [28, 5], "segments": [[4, 1]]},
+    {"color": 1, "comment": "", "start": [-36, -11], "segments": [[2, 13]]},
+    {"color": 1, "comment": "HOLD", "start": [-36, -11], "segments": [[0, 107]]},
+    {"color": 1, "comment": "", "start": [71, -11], "segments": [[2, 54]]}
   ]
 }
