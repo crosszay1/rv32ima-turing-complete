@@ -49,7 +49,7 @@
   ],
   "components": [
     {"kind": "load_port", "pos": [-5, 31], "rot": 0, "id": 1443185547596336449, "label": "Load 32", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "ram", "pos": [-5, 49], "rot": 0, "id": 5483197581692467801, "label": "RAM", "custom_string": "", "settings": [0, 0, 0], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": true, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "ram", "pos": [-5, 49], "rot": 0, "id": 5483197581692467801, "label": "RAM", "custom_string": "", "settings": [0, 0, 0], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": true, "init_data": "assembler", "linked": [], "programs": []},
     {"kind": "store_port", "pos": [-5, 36], "rot": 0, "id": 6909301015828737651, "label": "Store 16", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 16, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "load_port", "pos": [-5, 27], "rot": 0, "id": 41219594080416797, "label": "Load 8", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "store_port", "pos": [-5, 39], "rot": 0, "id": 7263125225885775769, "label": "Store 32", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
@@ -89,7 +89,7 @@
     {"color": 0, "comment": "", "start": [-24, 26], "segments": [[1, 2], [0, 2]]},
     {"color": 0, "comment": "", "start": [-24, 25], "segments": [[1, 2], [0, 2]]},
     {"color": 0, "comment": "", "start": [-24, 24], "segments": [[1, 2], [0, 2]]},
-    {"color": 7, "comment": "", "start": [17, 15], "segments": [[2, 11], [4, 6]]},
+    {"color": 7, "comment": "", "start": [17, 15], "segments": [[2, 11]]},
     {"color": 7, "comment": "", "start": [-1, 10], "segments": [[0, 1]]},
     {"color": 7, "comment": "", "start": [-1, 15], "segments": [[6, 5]]},
     {"color": 7, "comment": "", "start": [-1, 15], "segments": [[0, 18]]},
@@ -288,6 +288,7 @@
     {"color": 6, "comment": "Link = PC+4", "start": [19, 1], "segments": [[4, 12]]},
     {"color": 3, "comment": "", "start": [17, 67], "segments": [[0, 4]]},
     {"color": 3, "comment": "INSTRUCTION", "start": [21, 24], "segments": [[2, 43]]},
-    {"color": 3, "comment": "", "start": [11, 24], "segments": [[0, 10]]}
+    {"color": 3, "comment": "", "start": [11, 24], "segments": [[0, 10]]},
+    {"color": 7, "comment": "", "start": [17, 26], "segments": [[4, 6]]}
   ]
 }
