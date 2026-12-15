@@ -25,6 +25,7 @@ Usage:
   -o OUT.v           write everything to one file (default: stdout)
   --top NAME         only emit NAME (folder name or repo-relative path) and what it uses
   --lib DIR          also search DIR for custom components that PATHs use (repeatable)
+  --ram-size BYTES   size of every RAM, e.g. 2^32 (default: the size stored in the save)
   --check            only report problems (unknown parts, dangling wires, width clashes)
   --strict           exit with status 1 if any schematic had to be skipped
   -v, --verbose      also print warnings (dangling wires, width clashes)
@@ -453,8 +454,9 @@ def const(w, v):
 
 
 class Emitter:
-    def __init__(self, sch, nl):
+    def __init__(self, sch, nl, ram_size=None):
         self.sch, self.nl = sch, nl
+        self.ram_size = ram_size  # overrides the size stored in the save
         self.names = Names()
         self.lines, self.decls = [], []
         self.net_name, self.net_width = {}, {}
@@ -684,7 +686,11 @@ class Emitter:
             self.nl.report(self.sch, "no Verilog for component kind '%s'" % k)
 
     def emit_ram(self, ci, ram):
-        """RAM block plus the load/store ports stacked on it (byte array, byte order from the RAM)."""
+        """RAM block plus the load/store ports stacked on it (byte-addressed, byte order from the RAM).
+
+        Stored as 32-bit words (byte address a is bits 8*(a%4) and up of word a/4): the bounds of a
+        2^32-entry byte array overflow 32 bits, which tools reject or silently turn into 2 entries.
+        """
         nl = self.nl
         c = ram["c"]
         ports = [p for p in nl.comps if p["kind"] in ("load_port", "store_port")
@@ -695,18 +701,18 @@ class Emitter:
                           + abs(r["c"]["pos"][1] - p["c"]["pos"][1]))
             p["ram"] = nearest
         mine = [p for p in nl.comps if p.get("ram") is ram]
-        size = max(1, c["buffer_size"])
-        aw = max(1, (size - 1).bit_length())
+        size = self.ram_size or max(1, c["buffer_size"])
+        aw = max(2, (size - 1).bit_length())
         m = ram["name"]
         little = bool(c.get("little_endian", True))  # the RAM's setting; its ports' flags are unused
         self.decls.append("    localparam %s_ADDR_WIDTH = %d;  // %d bytes" % (m, aw, size))
-        self.decls.append("    reg [7:0] %s_mem [0:(1<<%s_ADDR_WIDTH)-1];" % (m, m))
+        self.decls.append("    reg [31:0] %s_mem [0:(1<<(%s_ADDR_WIDTH-2))-1];" % (m, m))
         L = self.lines
         for p in mine:
             w = p["pins"][-1][3] if p["kind"] == "store_port" else self.pin(p, "out")[3]
             nbytes = max(1, (w + 7) // 8)
             addr = self.inp(p, "address", aw)
-            byte_list = ["%s_mem[%s + %d]" % (m, addr, b) for b in range(nbytes)]
+            byte_list = ["%s_mem[(%s + %d) >> 2][((%s + %d) & 3)*8 +: 8]" % (m, addr, b, addr, b) for b in range(nbytes)]
             if p["kind"] == "load_port":
                 p["name"] = self.names.take(ident(p["c"]["label"] or "load", "load"))
                 order = list(reversed(byte_list)) if little else byte_list
@@ -766,7 +772,7 @@ def prepare_ports(sch):
     sch.base_ports = ports
 
 
-def export(paths, root, top=None, libs=()):
+def export(paths, root, top=None, libs=(), ram_size=None):
     problems = []
 
     def report(sch, msg, level="error"):
@@ -860,7 +866,7 @@ def export(paths, root, top=None, libs=()):
             name = mod_names.take(ident(s.title, "circuit") if not forced else
                                   base_name + "_" + "_".join("%s%d" % kv for kv in sorted(forced.items())))
             mod = Module(name, ports, iface, needs_clock, generic)
-            em = Emitter(s, nl)
+            em = Emitter(s, nl, ram_size)
             em.emit()
             note = "" if not forced else "  (widths: %s)" % ", ".join(
                 "%s=%d" % kv for kv in sorted(forced.items()))
@@ -878,6 +884,18 @@ def export(paths, root, top=None, libs=()):
     return out, problems
 
 
+def ram_size_arg(text):
+    """Byte count for --ram-size: 4294967296, 0x100000000 or 2^32."""
+    m = re.fullmatch(r"2(?:\^|\*\*)(\d{1,2})", text.strip())
+    try:
+        size = 1 << int(m.group(1)) if m else int(text, 0)
+    except ValueError:
+        raise argparse.ArgumentTypeError("%r is not a byte count (try 2^32)" % text)
+    if not 4 <= size <= 1 << 32 or size & (size - 1):
+        raise argparse.ArgumentTypeError("%r is not a power of two from 4 to 2^32 bytes" % text)
+    return size
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("paths", nargs="*")
@@ -885,13 +903,15 @@ def main(argv=None):
     ap.add_argument("--top")
     ap.add_argument("--lib", action="append", default=[],
                     help="extra folder searched for custom components used by PATHs")
+    ap.add_argument("--ram-size", type=ram_size_arg, metavar="BYTES",
+                    help="size of every RAM, e.g. 2^32 (default: the size stored in the save)")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true", help="also print every warning")
     a = ap.parse_args(argv)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     paths = a.paths or [root]
-    modules, problems = export(paths, root, a.top, a.lib)
+    modules, problems = export(paths, root, a.top, a.lib, a.ram_size)
     for level, where, msg in problems:
         if level == "error" or a.verbose or a.check:
             print("%s: %s: %s" % (level, where, msg), file=sys.stderr)

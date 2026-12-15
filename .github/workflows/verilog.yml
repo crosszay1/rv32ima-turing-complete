@@ -23,9 +23,10 @@ jobs:
       - name: Export Verilog
         run: |
           mkdir -p build/verilog
+          # --ram-size: the save uses a tiny RAM because a 2^32-byte one makes the game lag.
           # Schematics that can't be converted (e.g. they use a custom component that isn't
           # in the repo) are skipped and listed as errors in the log. Add --strict to fail on them.
-          python3 tools/tc2verilog.py -v -o build/verilog/rv32ima.v 2> build/verilog/export.log
+          python3 tools/tc2verilog.py -v --ram-size 2^32 -o build/verilog/rv32ima.v 2> build/verilog/export.log
           tail -n 1 build/verilog/export.log
 
       - name: Report skipped schematics

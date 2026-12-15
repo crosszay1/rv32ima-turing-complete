@@ -66,5 +66,8 @@ with Icarus Verilog and uploads it as the `verilog` artifact of each run.
   schematic folders; in CI, copy the component into the repo.
 * Warnings point at likely wiring mistakes: a wire end that touches no pin, or a wire whose
   width differs from the pin it feeds.
-* Stateful parts share one `clk` and an active-high `rst`. RAM is a byte array; a 4 GiB RAM
-  compiles, but shrink its `*_ADDR_WIDTH` localparam before simulating it.
+* Stateful parts share one `clk` and an active-high `rst`. RAM is byte-addressed but
+  stored as 32-bit words: byte `a` is bits `8*(a%4)` and up of `*_mem[a/4]`.
+* `--ram-size 2^32` sets the size of every RAM, whatever the save says (the game lags with a
+  2^32-byte RAM, so the save uses a small one). CI exports with 2^32. That
+  compiles, but use a smaller size, e.g. `--ram-size 2^16`, to simulate.
