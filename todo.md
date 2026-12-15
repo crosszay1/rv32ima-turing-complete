@@ -20,6 +20,11 @@ The ALU `Result` is reconnected (`1 + 2` = 3; the ALU delay is back to 5855 and 
 Unit's indexers now sit on the load data, so every port gets the full address. The instruction delay line
 and Halt were fixed in `V0`. Still open in §0a: the JMP negative offset, JALR `& ~1`, AMOs and SC.W.
 
+Update 2026-12-15: **`V0` is single-cycle and the circular dependency is gone** (confirmed in game). The
+`INSTRUCTION` load port moved to the top of the RAM stack, so the instruction register, flush mux and halt
+hold mux were removed. Code and data share one RAM, so there's no separate instruction memory to build (§5).
+Still open in §0a: the JMP negative offset, JALR `& ~1`, AMOs and SC.W.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -37,8 +42,8 @@ the PC component now has a **PC+4** output.
    fixed 2026-12-12. Next up: the JMP negative-offset and JALR `& ~1` bugs.
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
-3. Finish the datapath muxes (§4: only the ALU A mux's memory-data input is missing) and build the
-   instruction memory (§5).
+3. Set up the shared RAM in `V0`: size and program loading (§0b, §5). Then finish the datapath muxes (§4: only
+   the ALU A mux's memory-data input is missing).
 4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
    `funct3` directly.
 5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
@@ -100,20 +105,20 @@ depend on a pin width or pin position the converter might get wrong.
 - [ ] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
       (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`, `0x1000 − 4` →
       `0x100` (re-simulated 2026-12-12). Simpler fix: AND with the constant `0xFFFFFFFE`.
-- [x] **Instruction delay line in `V0`** (the circular-dependency workaround, `f0fac81`) broke timing.
-      **Fixed 2026-12-12 [sim]**, keeping the delay line (now labelled `Instruction register`, right of the
-      JMP unit). Check it in game.
-  - [x] Targets were 4 too high: an `Executing PC` adder (`PC + (−4)`, top, right of the PC) now feeds the
-        JMP unit and the ALU A mux. While a fetched instruction runs, `Current PC` is always its address + 4.
-  - [x] Link was the address + 8: the Datapath's `PC_4` input now takes `Current PC`. The PC component's
-        `PC+4` output is unused.
-  - [x] Delay slot: a `Flush mux` puts a NOP (`addi x0,x0,0`) into the instruction register when
-        `Override` is on, so a taken branch or jump costs one bubble tick.
-  - Simulated: AUIPC, JAL link, forward JAL/BEQ (skipped instructions don't run) and ECALL all correct.
-  - A separate instruction memory (§5) would still remove the bubble and the delay line.
-- [x] **Halt doesn't halt.** **Fixed 2026-12-12 [sim]:** a `Halt hold mux` feeds the instruction register
-      its own output while `HOLD` is on, so ECALL stays latched (PC frozen, no register or memory writes)
-      and nothing after it runs. Check in game.
+- [x] **Circular dependency in `V0`.** First worked around with a delay line on the instruction (`f0fac81`),
+      which broke timing and was patched on 2026-12-12 (`77dcb81`: PC − 4 adder, flush mux, halt hold mux).
+      **Fixed properly 2026-12-15 [sim, loop error confirmed gone in game]:**
+  - Cause: the `INSTRUCTION` load port was at the bottom of the RAM stack. The game seems to make a load port
+    depend on the ports stacked above it, so the fetch depended on the store addresses, which come from the
+    ALU. (Inferred: it matches `V0` with and without the delay line, and Symphony.)
+  - Fix: `INSTRUCTION` is now the top port, then loads, then stores. **Keep the fetch port at the top.**
+  - Removed: the `Instruction register`, `Flush mux`, NOP constant, `Halt hold mux` and `Executing PC` adder.
+    `Current PC` is the running instruction's own address again, and the link uses the PC component's `PC+4`.
+  - Taken branches and jumps no longer cost a bubble tick, and a store to the very next instruction takes
+    effect.
+  - Simulated: forward JAL/BEQ, BNE not taken, JAL link, AUIPC, SW/LW, overwriting the next instruction, ECALL.
+- [x] **Halt doesn't halt.** **Fixed 2026-12-12, simplified 2026-12-15 [sim]:** `HOLD` freezes the PC, so
+      ECALL is fetched again every tick (it writes nothing) and nothing after it runs. Check in game.
 - [ ] **AMOs compute the wrong thing:**
   - [ ] The ALU A mux only uses bit 0 of `ALU A select` (AUIPC → PC). Bit 1 (memory data, for AMOs) isn't
         wired, so the ALU computes `rs1 op rs2` instead of `mem op rs2`.
@@ -129,7 +134,7 @@ depend on a pin width or pin position the converter might get wrong.
       and on every port), and no program. Check the size and endianness settings.
       **Fixed in `a34dc60`:** the RAM is now `little_endian: true`. Still no program loaded (see §5).
 - [ ] **RAM size in `V0`:** still `settings [0,0,0]`, `buffer_size 0` (the converter exports it as 1 byte).
-      Check the size in game.
+      Check the size in game. Symphony's `Main Memory` uses `buffer_size 16777216` (16 MB).
 - [x] **Memory Unit `Enable` looks inverted.** It's wired to the 3-bit decoder's **disable** pin. In
       simulation the ports fire only when Enable = 0: real loads and stores do nothing, and every other
       instruction triggers a load. Check which decoder pin the Enable wire lands on.
@@ -271,15 +276,17 @@ These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`,
 - [x] **PC+4 output.** The PC component only outputs `PC`. Add a `PC+4` output, since the adder is
       already inside, so it can be used for the link register in JAL and JALR.
 
-## 5. Memory and load/store unit: data side built, instruction memory missing
+## 5. Memory and load/store unit: built, program loading missing
 
-- [ ] **Instruction memory**: a Program/ROM component addressed by PC. Check whether TC's address input is
-      a byte address or a word index. If it's a word index, feed it `PC >> 2`. Check the endianness
-      setting (RISC-V is little-endian).
+- [x] ~~**Instruction memory**: a separate Program/ROM component.~~ Not needed (2026-12-15): `V0` fetches
+      from the shared RAM through its own `INSTRUCTION` load port, addressed by `Current PC`. This keeps
+      self-modifying code possible.
+- [ ] **Load a program into the RAM.** Its `init_data` is `zeroes`; Symphony's `Main Memory` uses `assembler`.
+      Try the same setting in `V0`, and check that instructions load in little-endian byte order.
 - [x] **Data memory**: the `Memory Unit` component, a 2^32-byte RAM (`8fcd28c`), byte-addressed and
       little-endian.
-- [ ] Pick a memory map (for example code at `0x0000`, data and stack above it), and decide whether
-      instructions and data share the Memory Unit's RAM or use two separate memories.
+- [x] Decide whether instructions and data share one RAM: yes, they share it (2026-12-15).
+- [ ] Pick a memory map (for example code at `0x0000`, data and stack above it).
 - [x] **Load unit** (inside the Memory Unit):
   - [x] Pick the byte or halfword: the RAM is byte-addressed, so the 8/16-bit load ports read at the exact
         address.
@@ -313,7 +320,7 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 - [ ] After v1 works: replace the ripple-array divider with a carry-lookahead (log-time) divider.
 - [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
       `cc926fd`), currently driven by Halt. AMOs (and a multi-cycle divider) still need a sequencer that drives
-      it. The instruction register in `V0` holds with it (2026-12-12).
+      it.
 - [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
 
 ## 8. SYSTEM / FENCE / CSR
@@ -328,8 +335,8 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 
 - [x] Build the top-level circuit that wires everything together: PC → instruction memory → decoder →
       control + immediate generator + register unit → ALU / JMP-COND → memory → writeback → PC.
-      Built as `V0` (`6b894c5`). It fetches from the data RAM through a delay line until there's a real
-      instruction memory (§0a, §5).
+      Built as `V0` (`6b894c5`). It fetches from the shared RAM in the same tick, with no delay
+      line (2026-12-15, §0a).
 - [ ] Add debug outputs (PC, current instruction, x1–x31 or a selectable register, halt) so the CPU can be
       watched in TC. `V0` has no output pins yet. The register unit has 32 memory probes (`0c8277d`), not
       output pins.
