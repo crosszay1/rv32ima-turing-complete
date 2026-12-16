@@ -5,6 +5,7 @@
 
     add  x4, x1, x2        # x4 = x1 + x2 (10 + 25 = 35)
     sub  x5, x4, x3        # x5 = x4 - x3 (35 - 5 = 30)
+    mul x6, x5, x4         # x6 = x5*x4 (30*35 = 1050)
     nop
     nop
     nop
