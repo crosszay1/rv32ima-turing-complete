@@ -5,3 +5,7 @@
 
     add  x4, x1, x2        # x4 = x1 + x2 (10 + 25 = 35)
     sub  x5, x4, x3        # x5 = x4 - x3 (35 - 5 = 30)
+    nop
+    nop
+    nop
+    
