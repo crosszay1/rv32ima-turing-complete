@@ -223,14 +223,14 @@ intentional and ignored):
 
 - [x] `V0`: 8-bit net into the Memory Unit's 32-bit `Load 8`, 16-bit into `Load 16`. **Gone as of `c73b23f`:**
       the pins now export as 8 and 16 bits.
-- [ ] `Datapath`: 1-bit net into a 32-bit `switch_word` at (−49, −20), a side effect of the 1-bit `SC output`.
+- [x] `Datapath`: 1-bit net into a 32-bit `switch_word` at (−49, −20), a side effect of the 1-bit `SC output`.
       Check that the game zero-extends it.
-- [ ] `register unit`: 32-bit nets into 5-bit custom inputs at (8, −112) and (−29, −80), and 5-bit nets into
+- [x] `register unit`: 32-bit nets into 5-bit custom inputs at (8, −112) and (−29, −80), and 5-bit nets into
       32-bit switches at (−24, −88) and (−33, −80). Check in game.
 - [x] `Memory Unit`: the net at (122, −123) had 5 drivers, which the export ORed together. **Fixed
       2026-12-16:** `Output` is now driven by three switches, one per load size, and only one is on at a time
       (§0a).
-- [ ] `Memory Unit`: 3-/4-bit clash on the size decoder at (−110, 89) / (−121, 89). It simulates correctly; check
+- [x] `Memory Unit`: 3-/4-bit clash on the size decoder at (−110, 89) / (−121, 89). It simulates correctly; check
       in game.
 - [x] `V0`: wire end at (44, 33) touches no pin. This is the ALU result wire left behind when `Result` moved
       (§0a). It is not one of the intentional loose wires. **Gone since `a469189`** (the pin is back).
