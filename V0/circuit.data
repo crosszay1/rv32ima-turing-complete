@@ -189,7 +189,7 @@
     {"color": 2, "comment": "", "start": [-4, 78], "segments": [[4, 5]]},
     {"color": 2, "comment": "", "start": [-35, 43], "segments": [[2, 26]]},
     {"color": 3, "comment": "", "start": [-32, 42], "segments": [[0, 3]]},
-    {"color": 3, "comment": "", "start": [-29, 42], "segments": [[6, 2]]},
+    {"color": 3, "comment": "", "start": [-29, 42], "segments": [[6, 3]]},
     {"color": 4, "comment": "", "start": [-38, 34], "segments": [[0, 1]]},
     {"color": 4, "comment": "ALU out", "start": [-38, 34], "segments": [[2, 56]]},
     {"color": 4, "comment": "", "start": [-8, 90], "segments": [[4, 30]]},
@@ -290,7 +290,6 @@
     {"color": 3, "comment": "INSTRUCTION", "start": [21, 24], "segments": [[2, 43]]},
     {"color": 3, "comment": "", "start": [11, 24], "segments": [[0, 10]]},
     {"color": 7, "comment": "", "start": [17, 26], "segments": [[4, 6]]},
-    {"color": 7, "comment": "", "start": [47, -9], "segments": [[2, 1]]},
-    {"color": 3, "comment": "", "start": [-29, 40], "segments": [[6, 1]]}
+    {"color": 7, "comment": "", "start": [47, -9], "segments": [[2, 1]]}
   ]
 }
