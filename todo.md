@@ -39,6 +39,9 @@ Update 2026-12-17 (`d2ee441` → `355dd22`): **the A extension is done.** `V0` h
 ALU result, and the new `reservation unit` handles LR/SC (§6). The test program in `V0/new_program.asm` passes in
 game: AMOADD, AMOMIN, AMOMINU, and LR/SC success and failure. That closes the AMO and SC.W bugs in §0a.
 
+Update 2026-12-17: **the next goal is system support**: CSRs, traps, a timer interrupt and memory-mapped I/O. The
+full plan is in §8.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -55,6 +58,7 @@ the PC component now has a **PC+4** output.
    in `a34dc60`; the ALU `Result`, the Memory Unit load addresses, the instruction delay line and Halt were
    fixed 2026-12-12, the Memory Unit load path 2026-12-16, and the JMP negative offsets 2026-12-17 (the JALR
    `& ~1` bug was an export error). AMOs and SC.W were fixed 2026-12-17 too.
+   Next up: halt on illegal opcodes and misaligned accesses/jumps (§8a).
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
 3. ~~Set up the shared RAM in `V0`: size and program loading (§0b, §5).~~ Done 2026-12-15. ~~Finish the datapath
@@ -62,6 +66,14 @@ the PC component now has a **PC+4** output.
 4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
    `funct3` directly.
 5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
+6. **Build system support (§8)**, in this order:
+   0. Fault detection (§8a); traps reuse its signals
+   1. CSR unit and CSR instructions (§8b)
+   2. Traps and MRET (§8c)
+   3. Memory map and address decoder (§8d)
+   4. Timer and its interrupt (§8e)
+   5. UART and power-off (§8f)
+   6. Reset and program loading (§8g)
 
 ### What already exists
 
@@ -276,7 +288,7 @@ Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3
 - [x] **IsBranch / IsJAL / IsJALR**: these go to the JMP-COND unit (see §3).
 - [x] **IsAMO / IsLR / IsSC**: these come from opcode `0101111` plus funct5.
 - [x] Decide what illegal or unsupported opcodes do: there's a **Halt** decider that takes every opcode class line.
-      (But in simulation the all-zero instruction doesn't trigger Halt; see §16.)
+      (But in simulation the all-zero instruction doesn't trigger Halt; the fix is in §8a.)
 - [x] **Commit** the control unit wiring. Fixed in `04e2180` / `db51713`, promoted to `Project components/Control unit` in `210685f`.
 
 Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` STORE, `1100011` BRANCH,
@@ -299,7 +311,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
       `PC + Shift` adder needs a mux on its base input (PC or rs1). Clear bit 0 of the result.
       Done in `c6f3c87`: the condition result is ANDed with Branch, Jump and JALR force `Override`,
       the JMP unit muxes PC/rs1, and the `& ~1` part clears bit 0 for JALR.
-- [ ] Decide what happens on a misaligned target (one not divisible by 4): ignore it, or halt.
+- [x] Decide what happens on a misaligned target (one not divisible by 4): **halt** (2026-12-17). To build: §8a.
 
 ## 4. Datapath glue (muxes)
 
@@ -328,7 +340,7 @@ These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`,
 - [x] **Data memory**: the `Memory Unit` component, a 2^32-byte RAM (`8fcd28c`), byte-addressed and
       little-endian.
 - [x] Decide whether instructions and data share one RAM: yes, they share it (2026-12-15).
-- [ ] Pick a memory map (for example code at `0x0000`, data and stack above it).
+- [ ] Build the memory map in §8d.
 - [x] **Load unit** (inside the Memory Unit):
   - [x] Pick the byte or halfword: the RAM is byte-addressed, so the 8/16-bit load ports read at the exact
         address.
@@ -338,9 +350,8 @@ These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`,
 - [x] **Store unit** (inside the Memory Unit):
   - [x] SB / SH: 8- and 16-bit store ports write only the addressed byte or half.
   - [x] SW: write the full word.
-- [ ] Decide on a misaligned-access policy (halt, ignore, or allow).
-- [ ] Optional memory-mapped I/O: a console or LED output at a fixed address, so test programs can
-      report pass/fail.
+- [x] Decide on a misaligned-access policy: **halt** (2026-12-17). To build: §8a.
+- [ ] Memory-mapped I/O (console, timer, power-off): no longer optional, see §8d–§8f.
 
 ## 6. A extension: memory side (done 2026-12-17)
 
@@ -363,16 +374,184 @@ The A extension unit only does the math. The atomic behavior is built in `V0` an
 - [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
       `cc926fd`), currently driven by Halt. AMOs turned out not to need it (§6). A multi-cycle divider would still
       need a sequencer that drives it.
-- [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
+- [ ] **Reset.** Make sure the PC starts at the reset vector and the registers start at 0. With the §8d memory map,
+      that's `0x80000000` (§8g).
 
-## 8. SYSTEM / FENCE / CSR
+## 8. System support: CSRs, traps, timer and I/O
+
+Done so far:
 
 - [x] FENCE / FENCE.I: decode them as a NOP. (Simulated: FENCE gives Halt = 0 and no writes.)
 - [x] ECALL / EBREAK: at minimum, use them as a **halt** signal so test programs can stop the simulation.
       The decode side is done (ECALL gives Halt = 1), and since 2026-12-12 Halt latches and stops the CPU (§0a).
-      EBREAK also gives Halt = 1 in simulation (2026-12-17).
-- [ ] Decide whether to support Zicsr. The decoder already outputs `csr_addr`, but RV32IMA doesn't require
-      CSRs. If they're left out, remove the output or mark it unused.
+      EBREAK also gives Halt = 1 in simulation (2026-12-17). **§8c replaces this: they become traps.**
+- [x] Decide whether to support Zicsr. Yes (2026-12-17), see §8b.
+
+§8a comes first, then §8b–§8h in order. Keep the muxes and the wiring between blocks at the top level in `V0`, as with the rest of the CPU.
+
+## 8a. Halt on faults
+
+Decided 2026-12-17: illegal opcodes, misaligned loads/stores/atomics and misaligned jump targets all halt. The PC
+stays on the faulting instruction, and that instruction writes nothing. Design only, not simulated yet.
+
+- [ ] **Illegal opcodes** (in the Control unit): the `opcode class line decoder` only looks at `opcode[6:2]`, so
+      `0x00000000` looks like a LOAD. Every valid 32-bit instruction ends in `11`, so add
+      `BAD_LOW = NAND(Opcode[0], Opcode[1])` and OR it with the `Halt` decider's output.
+- [ ] **Misaligned access** (in `V0`), with `size` = the Control unit's `Mem size` output (unused so far) and
+      `Addr` = the Memory Unit's address:
+      `BAD_MEM = (MemRead OR MemWrite) AND ((Addr[0] AND (size[0] OR size[1])) OR (Addr[1] AND size[1]))`.
+      Use `MemWrite` straight from the Control unit, before gating, or it makes a circular dependency.
+- [ ] **Misaligned jump target** (in `V0`): `BAD_JMP = Override AND New_PC[1]`. Bit 0 is always 0 already, and
+      branches that aren't taken don't fault.
+- [ ] **Combine** (in `V0`): `HALT_ALL = Halt OR BAD_MEM OR BAD_JMP`, into the PC's `HOLD`. Don't feed it back into
+      the Control unit (possible loop).
+- [ ] **Block the writes** (in `V0`): AND `NOT HALT_ALL` into RegWrite and into `MemWrite AND NOT SC_FAIL`.
+      Otherwise a misaligned store still writes, and a bad JAL/JALR still changes its link register.
+- [ ] Probe `Halt`, `BAD_MEM` and `BAD_JMP` separately, to tell an ECALL from a fault.
+- [ ] Tests:
+  - [ ] Running off the end of a program into zeroed RAM halts at the first zero word.
+  - [ ] `lw` at address 2 and `lh` at address 1 halt, rd unchanged.
+  - [ ] `sw` at address 2 halts, memory unchanged.
+  - [ ] `lh` at address 2 and `lb` at address 3 still work.
+  - [ ] `jalr` to address 6 halts, link register unchanged.
+  - [ ] An untaken branch with a target offset of 6 keeps going.
+- [ ] Later: also halt on bad `funct3` / `funct7` / `funct5` values inside a valid opcode (e.g. a branch with
+      funct3 = 2).
+
+## 8b. CSR unit (Zicsr)
+
+- [ ] Build a **`CSR unit`** component that holds these registers. All are 32 bits and reset to 0.
+
+  | Address | Name | Notes |
+  |---|---|---|
+  | `0x300` | `mstatus` | Only MIE (bit 3), MPIE (bit 7) and MPP (bits 12:11) matter |
+  | `0x304` | `mie` | Only MTIE (bit 7) matters |
+  | `0x305` | `mtvec` | Trap handler address. Ignore bits 1:0 when jumping |
+  | `0x340` | `mscratch` | Plain storage |
+  | `0x341` | `mepc` | PC to return to |
+  | `0x342` | `mcause` | Why the trap happened |
+  | `0x343` | `mtval` | Bad address or instruction |
+
+- [ ] Add the read-only values. Writes to them are ignored:
+  - `0x344` `mip`: bit 7 (MTIP) = the timer's "pending" line (§8e), all other bits 0
+  - `0x301` `misa`: the constant `0x40101101` (RV32IMA + user mode)
+  - `0xC00` / `0xC02` (and `0xB00` / `0xB02`): low 32 bits of a 64-bit instruction counter. High half at `0xC80` /
+    `0xC82` (`0xB80` / `0xB82`). One tick is one instruction, so a single counter covers all of them.
+  - `0xC01` / `0xC81`: low / high half of `mtime` (§8e)
+- [ ] Any other CSR reads as 0 and ignores writes. The spec says to trap; this is
+      simpler, and can be tightened later.
+- [ ] Add a 2-bit **privilege** register next to them: 3 = machine, 0 = user. It resets to 3. It isn't a CSR, so
+      programs can't read it directly.
+- [ ] Decode the instructions: opcode `1110011` with `funct3` ≠ 0. The CSR address is `csr_addr`, which the
+      Instruction Decoder already outputs.
+
+  | funct3 | Instruction | New CSR value |
+  |---|---|---|
+  | 1 / 5 | CSRRW / CSRRWI | `x` |
+  | 2 / 6 | CSRRS / CSRRSI | `old OR x` |
+  | 3 / 7 | CSRRC / CSRRCI | `old AND NOT x` |
+
+  - `x` is rs1's value, or for funct3 5–7 the 5-bit `rs1` field itself, zero-extended
+  - rd always gets the **old** value
+  - CSRRS/CSRRC and their immediate forms don't write the CSR when the `rs1` field is 0
+  - `funct3` = 4 is illegal
+- [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now), and don't raise Halt.
+- [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken).
+
+## 8c. Traps and MRET
+
+A trap jumps to the handler at `mtvec` instead of finishing the current instruction. It all happens in one tick.
+
+- [ ] Detect each cause:
+
+  | `mcause` | When | `mtval` |
+  |---|---|---|
+  | `0x80000007` | Timer interrupt (§8e) | 0 |
+  | 0 | Misaligned jump target (`BAD_JMP`, §8a) | the target |
+  | 1 | PC outside RAM | the PC |
+  | 2 | Illegal instruction | the instruction |
+  | 3 | EBREAK (`0x00100073`) | the PC |
+  | 4 | Misaligned load or LR (`BAD_MEM`, §8a) | the address |
+  | 5 | Load or LR from an address that doesn't exist | the address |
+  | 6 | Misaligned store, SC or AMO (`BAD_MEM`, §8a) | the address |
+  | 7 | Store, SC or AMO to an address that doesn't exist | the address |
+  | 8 | ECALL (`0x00000073`) in user mode | 0 |
+  | 11 | ECALL in machine mode | 0 |
+
+  If several apply, the timer interrupt wins, then cause 1, then the rest. For
+  misaligned and missing at once, pick either.
+- [ ] **On a trap**, on the same clock edge:
+  - `mepc` = the **current** PC (not PC+4; the handler adds 4 itself after an ECALL)
+  - `mcause` and `mtval` from the table
+  - `mstatus`: MPIE = old MIE, MIE = 0, MPP = old privilege
+  - privilege = 3
+  - PC = `mtvec` with bits 1:0 cleared
+- [ ] **Turn the §8a faults into traps:** send their signals here instead of to `HOLD`.
+- [ ] **Cancel the trapped instruction:** reuse §8a's write blocking and extend it. No register write, memory write,
+      reservation change, CSR instruction write or I/O access. Otherwise an interrupted instruction runs twice.
+- [ ] **MRET** (`0x30200073`): PC = `mepc`, MIE = MPIE, MPIE = 1, privilege = MPP, MPP = 0.
+- [ ] **WFI** (`0x10500073`): make it a NOP, which the spec allows.
+- [ ] Illegal instructions: at minimum, trap on any opcode not listed in §1 (including §8a's `BAD_LOW`) and on any
+      other SYSTEM encoding.
+- [ ] PC input: add `mtvec` and `mepc` as sources in front of `Ovrw Value`, with a trap or MRET forcing
+      `Ovrw Trigger` on.
+- [ ] Take ECALL and EBREAK off Halt. Halt then comes only from the power-off register (§8f).
+- [ ] Watch for a new circular dependency: don't swap out the fetched instruction when a trap fires. Let it decode and
+      block its writes.
+
+## 8d. Memory map and address decoder
+
+| Address | What |
+|---|---|
+| `0x10000000`–`0x100000FF` | UART (§8f) |
+| `0x11004000`, `0x11004004` | `mtimecmp`, low and high half (§8e) |
+| `0x1100BFF8`, `0x1100BFFC` | `mtime`, low and high half (§8e) |
+| `0x11100000` | Power-off / reboot (§8f) |
+| `0x80000000` and up | RAM |
+
+- [ ] Build an **address decoder** for loads and stores, with three outputs: RAM, I/O (`0x10000000`–`0x11FFFFFF`)
+      and neither (traps with cause 5 or 7). Unused I/O addresses read 0 and ignore writes.
+- [ ] Turn the RAM's load, store and `AMO LOAD` ports on only for RAM addresses. Otherwise a write to the UART also
+      changes RAM.
+- [ ] Mux I/O read data into the load data path. Byte and halfword loads must still be sign- or zero-extended.
+- [ ] RAM addresses: the RAM is much smaller than 2 GB but sits at `0x80000000`, so feed it only the low address bits (or
+      subtract the base) on **every** port, including `INSTRUCTION`. The export already cuts the address down by
+      itself; **check what the game does**.
+- [ ] RAM size: try 16 MB in game and measure the tick rate again (it was 50 kHz with the small RAM).
+- [ ] Existing test programs use data addresses like `0x400`, which would now trap. Change them to
+      `0x80000400` and so on.
+
+## 8e. Timer
+
+- [ ] **`mtime`**: a 64-bit counter. Add 1 every tick, so time is measured in instructions.
+- [ ] **`mtimecmp`**: a 64-bit register written as two 32-bit halves. Reset it to all ones so nothing fires at boot.
+- [ ] Pending = `mtime >= mtimecmp`, compared as **unsigned** 64-bit. It's a level, not a latch: it turns off when
+      a program writes a later `mtimecmp`.
+- [ ] Take the interrupt when pending AND `mie` bit 7 AND (`mstatus.MIE` OR privilege = user).
+
+## 8f. UART and power-off
+
+- [ ] **Output:** a store to `0x10000000` prints the low byte on the game's console.
+- [ ] **Input:** a load from `0x10000000` returns the next key and **consumes** it (0 if there isn't one). It must be
+      consumed exactly once, and only by a load that really runs.
+- [ ] **Status:** a load from `0x10000005` returns `0x60` (ready to send), plus bit 0 = 1 if a key is waiting.
+- [ ] All other UART addresses read 0 and ignore writes. No UART interrupt; programs poll it.
+- [ ] **Power-off:** a store of `0x5555` to `0x11100000` raises Halt. `0x7777` means reboot: reset the CPU, or just
+      halt at first.
+
+## 8g. Reset and program loading
+
+- [ ] The PC resets to `0x80000000`, the start of RAM.
+- [ ] Boot arguments: x10 (`a0`) = 0 (the CPU number), and x11 (`a1`) = an address the program can look for data at.
+      Either give x11 a reset value or run a few boot instructions first.
+- [ ] Load raw binary files of a few MB into the game's RAM at chosen addresses. The current program loader uses the
+      assembler, so find out how.
+
+## 8h. Tools
+
+- [ ] Add CSRRW/S/C, CSRRWI/SI/CI, MRET and WFI to `V0/spec.isa`. It only has FENCE and ECALL-style instructions now.
+- [ ] `tc2verilog.py` doesn't support the game's console and keyboard parts, so using them inside `V0` would stop it
+      from exporting. Either add support or keep those parts outside `V0` and give it I/O pins.
 
 ## 9. Top-level CPU
 
@@ -392,7 +571,7 @@ The A extension unit only does the math. The atomic behavior is built in `V0` an
 
 - [ ] **Test every output** for each opcode class against the signal table in §1, one instruction class
       at a time. Most deciders were generated in bulk (`6c81f9a`), so check them, don't assume they're right.
-- [ ] Check in-game that **Halt** fires exactly when intended (once that's written down, see §16).
+- [ ] Check in-game that **Halt** fires exactly when intended (§8a, §16).
 
 ## 11. ALU opcode decider
 
@@ -454,6 +633,18 @@ The boxes are for the in-game tests.
 - [ ] Check that a register write and a register read in the same tick behave as intended. Example:
       `addi x1,x1,1` must read the old x1 and write the new one. Correct in simulation (2026-12-17); check in game.
 
+## 14b. System support (§8)
+
+- [ ] CSR instructions: all six forms return the old value. CSRRS/CSRRC with x0 don't write. `rd` = `rs1` works.
+- [ ] ECALL → handler → `mepc` + 4 → MRET continues at the next instruction, from both machine and user mode.
+- [ ] `mcause`, `mepc` and `mtval` are right for every cause in §8c.
+- [ ] A trapped load, store or AMO changes nothing in the registers or memory.
+- [ ] Timer: fires when `mtime` reaches `mtimecmp`, doesn't fire with MIE = 0 in machine mode, and does fire in user
+      mode. A counting loop interrupted many times still gets the right total.
+- [ ] `mtime` and `mtimecmp` compare correctly when the low half carries into the high half.
+- [ ] UART: print a string, then echo typed keys with none lost or repeated.
+- [ ] I/O loads and stores don't touch RAM.
+
 ## 15. Whole-CPU test programs
 
 - [x] Assemble programs in game: `V0/spec.isa` covers RV32IMA and the common pseudo-instructions (`77a76d5`).
@@ -475,9 +666,9 @@ The boxes are for the in-game tests.
 
 - [x] **Write down the ALU's 5-bit opcode table.** Done in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md)
       (0=ADD … 22=SWAP).
-- [ ] Write down exactly when **Halt** fires (unknown opcode? ECALL/EBREAK? all of SYSTEM?). In simulation
-      ECALL fires it, but the all-zero instruction (an illegal opcode) does **not**, which contradicts the
-      "illegal opcodes → Halt" note in §1. Decide which is intended.
+- [ ] Write down exactly when **Halt** fires. Decided 2026-12-17: illegal opcodes, and misaligned accesses
+      and jump targets (§8a, not built yet). As built, all of SYSTEM also fires it (ECALL, EBREAK and CSR ops).
+      Once §8c is built, all of these trap instead, and only power-off (§8f) halts.
 - [ ] Write down what **Address select** means. In `V0` it drives the `Address mux`: 1 = rs1 (AMO/LR/SC),
       0 = ALU result (normal loads/stores). **Branch** is also a raw class line.
 - [ ] Write down that `aq` / `rl` are ignored, since this is a single in-order core.
