@@ -1,82 +1,37 @@
 # RV32IMA CPU: TODO
 
-The list has three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and
-housekeeping** (§16–§18). **§0** holds the results of the Verilog export review on 2026-12-11.
+Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **labeling, docs and housekeeping** (§16–§18).
+**§0** has the latest simulation results.
 
-Finished items were removed on 2026-12-17. For those, including the §1 signal table and any section mentioned here
-that no longer exists, see the old version: `git show 4c058a8:todo.md`.
+Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
+any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-Update 2026-12-11 (`a34dc60`): fixed the `32-bit maker` bit-0 bug, the RAM endianness, the inverted Memory Unit
-`Enable`, the width mismatches and the loose wire ends (§0a/§0b). The rest of §0a is still open. Component
-delays went **up** in the same commit (ALU 5855 → 13269, `V0` 5892 → 13287); see §0b.
+### Status (2026-12-17)
 
-Update 2026-12-12 (`edd11c8`): fixed all three `tc2verilog.py` bugs (§0d). A re-export of `edd11c8` (§0e) found
-a few more things to check in game. Loose wire ends are intentional (see [`docs/decisions.md`](docs/decisions.md)).
+**`V0` is a working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
+and no known bugs are open. Done since 2026-12-12:
 
-Update 2026-12-12 (review of `06fddea`): every item was checked against a new export plus simulations. Two new
-bugs came out of `a34dc60`: the **ALU `Result` pin isn't connected** (the ALU always outputs 0), and the
-**Memory Unit's indexers cut down the load address**, not the load data. Both are in §0a; fix the ALU first,
-since no ALU or whole-CPU test means anything until then. Stale items in §3–§18 were updated.
+- ALU: `Result` reconnected, shifts use only the low 5 bits, and the divider and MULH/MULHSU/MULHU fixed.
+- Memory Unit: load path rebuilt, so only one source drives `Output`.
+- `V0`: circular dependency gone (`INSTRUCTION` must stay the top RAM port), one RAM shared by code and data,
+  ECALL/EBREAK halt, and programs load through the assembler (`V0/spec.isa`, RV32IMA).
+- Jumps: backward branches and jumps fixed.
+- A extension: all 9 AMOs, and LR/SC through the new `reservation unit`.
 
-Update 2026-12-12 (`a469189`, `d1d6617`, `77dcb81`): **both new bugs are fixed** and checked in simulation.
-The ALU `Result` is reconnected (`1 + 2` = 3; the ALU delay is back to 5855 and `V0` is at 5965). The Memory
-Unit's indexers now sit on the load data, so every port gets the full address. The instruction delay line
-and Halt were fixed in `V0`. Still open in §0a: the JMP negative offset, JALR `& ~1`, AMOs and SC.W.
-
-Update 2026-12-15: **`V0` is single-cycle and the circular dependency is gone** (confirmed in game). The
-`INSTRUCTION` load port moved to the top of the RAM stack, so the instruction register, flush mux and halt
-hold mux were removed. Code and data share one RAM, so there's no separate instruction memory to build (§5).
-Still open in §0a: the JMP negative offset, JALR `& ~1`, AMOs and SC.W.
-
-Update 2026-12-16 (`fc224b5` → `c73b23f`): **`V0` has a program loader and a rebuilt Memory Unit load path.** The
-RAM is in assembler mode with an RV32IM `spec.isa` and a first test program attached (§5, §15), and it's linked to
-the register probes. The Memory Unit no longer shorts its load outputs together (§0a). Checked by simulating
-all of `V0` (§0e). The same four items in §0a are still open; JMP negative offsets and JALR come first, since
-loops and function returns don't work without them.
-
-Update 2026-12-17 (`3209c5e`, `0ca199a`, `e35c50b`): **jumps work.** The JMP unit's negative offsets are fixed, and
-the JALR `& ~1` bug turned out to be a `tc2verilog.py` bug, not a circuit bug (§0a, §0d). Backward loops and
-function call/return run correctly in a simulation of all of `V0`. Still open in §0a: AMOs and SC.W.
-
-Update 2026-12-17 (`d2ee441` → `355dd22`): **the A extension is done.** `V0` has an `AMO LOAD` port, AMOs store the
-ALU result, and the new `reservation unit` handles LR/SC (§6). The test program in `V0/new_program.asm` passes in
-game: AMOADD, AMOMIN, AMOMINU, and LR/SC success and failure. That closes the AMO and SC.W bugs in §0a.
-
-Update 2026-12-17: **the next goal is system support**: CSRs, traps, a timer interrupt and memory-mapped I/O. The
-full plan is in §8.
-
-Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
-`c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
-little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
-16→32 sign/zero extenders for LB/LH/LBU/LHU (see §5). The register unit got debug outputs (`0c8277d`).
-The **control unit** is built, fixed up (`04e2180`, `db51713`) and committed as
-its own component in `Project components/Control unit`. It still needs to be tested signal by signal. The **ALU opcode table** is now written down in
-[`docs/ALU/opcodes.md`](docs/ALU/opcodes.md), and the slow-divider decision is in
-[`docs/decisions.md`](docs/decisions.md). The **immediate generator** was finished on 2026-11-29, and
-the PC component now has a **PC+4** output.
+Not handled yet: illegal instructions mostly halt but some don't, misaligned accesses and jumps go through, and
+there are no CSRs, traps, timer or I/O (§8).
 
 ### What's next (in order)
 
-0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it). Five are fixed
-   in `a34dc60`; the ALU `Result`, the Memory Unit load addresses, the instruction delay line and Halt were
-   fixed 2026-12-12, the Memory Unit load path 2026-12-16, and the JMP negative offsets 2026-12-17 (the JALR
-   `& ~1` bug was an export error). AMOs and SC.W were fixed 2026-12-17 too.
-   Next up: halt on illegal opcodes and misaligned accesses/jumps (§8a).
-1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
-2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
-3. ~~Set up the shared RAM in `V0`: size and program loading (§0b, §5).~~ Done 2026-12-15. ~~Finish the datapath
-   muxes (§4).~~ Done 2026-12-17.
-4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
-   `funct3` directly.
-5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
-6. **Build system support (§8)**, in this order:
-   0. Fault detection (§8a); traps reuse its signals
-   1. CSR unit and CSR instructions (§8b)
-   2. Traps and MRET (§8c)
-   3. Memory map and address decoder (§8d)
-   4. Timer and its interrupt (§8e)
-   5. UART and power-off (§8f)
-   6. Reset and program loading (§8g)
+1. **Halt on faults (§8a).** Traps reuse its signals.
+2. CSR unit and CSR instructions (§8b)
+3. Traps and MRET (§8c)
+4. Memory map and address decoder (§8d)
+5. Timer and its interrupt (§8e)
+6. UART and power-off (§8f)
+7. Reset and program loading (§8g)
+
+Alongside that: the in-game tests in Part 2.
 
 ### What already exists
 
@@ -84,56 +39,50 @@ the PC component now has a **PC+4** output.
 |---|---|---|---|
 | Instruction Decoder | Instruction (32) | opcode, rd, funct3, rs1, rs2, funct7, funct5, aq, rl, csr_addr | Only slices fields out. It doesn't make any control signals. |
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Debug view: 32 memory probes, not output pins (`0c8277d`). |
-| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). `Result` was unconnected in `a34dc60` and reconnected in `a469189` (see §0a). Delay is **5855**, mostly from the divider. |
-| JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). **Not yet tested.** |
-| PC register and counter | Ovrw Trigger, Ovrw Value | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. |
+| RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855**, mostly from the divider. |
+| JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). In-game tests are in §13. |
+| PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC; Halt drives it. |
+| Datapath | ALU result, Memory output, PC+4, IMM (LUI), SC_FAIL, WB sel (3) | (unlabeled) | The writeback mux. WB sel: 0 = ALU, 1 = memory, 2 = PC+4, 3 = immediate, 4 = SC result. |
+| reservation unit | isSC, isLR, RS1 | SC_FAIL | Stores the LR address and a valid bit. `SC_FAIL` goes to rd and blocks the store. Any SC clears the reservation. No description. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
-| Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. **Not yet fully tested.** No description. |
-| Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | One 2^32-byte RAM, byte-addressed, little-endian (RAM flag set in `a34dc60`). `Enable` goes through a NOT gate into the decoder (fixed in `a34dc60`). 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`); 8/16-bit static indexers on the `Load 8` / `Load 16` data feed them (moved off the address in `d1d6617`). Muxes pick sign or zero extension, then one switch per size drives `Output`, so only one source is on the wire (`c84a047`). RAM-side pins are labeled (`L_8_ENBL`, `S_32_VAL`, …). Loads and stores simulate correctly; in-game tests are in §14a. No description. |
+| Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
+| Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | Drives the load and store ports of the RAM in `V0` (byte-addressed, little-endian). 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). Muxes pick sign or zero extension, then one switch per size drives `Output`, so only one source is on the wire. RAM-side pins are labeled (`L_8_ENBL`, `S_32_VAL`, …). Loads and stores simulate correctly; in-game tests are in §14a. No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
 
 ---
 
-## 0. Bugs found in the Verilog export review (2026-12-11, commit `f0fac81`)
+## 0. Simulation results (2026-12-17, commit `1486154`)
 
-Method: exported every schematic with `tools/tc2verilog.py` (as CI does), compiled with Icarus Verilog,
-read the modules the top-level CPU (`V0`) uses against the JSON, and simulated the key blocks with
-testbenches. Items are marked **[sim]** when a simulation proved them, and **[check in game]** when they
-depend on a pin width or pin position the converter might get wrong.
+Exported with `tools/tc2verilog.py` (1 MB RAM) and run in Icarus Verilog: 79 modules, 0 errors, 115 warnings. `V0`
+was compared, tick by tick, with a separate RV32IMA model written in Python: PC, instruction, register writes,
+memory writes and Halt.
 
-### 0c. Verified OK in simulation (still test in game)
+- **300 random programs, 197,484 instructions, no mismatches.** Covers every RV32IMA instruction: branches taken and
+  not taken in both directions, odd JALR targets, every aligned byte/halfword offset, all AMOs, SC success and
+  failure, and random `aq`/`rl` bits. Operands include the edge cases (0, −1, `0x7FFFFFFF`, `0x80000000`).
+- Control: the same test on `c73b23f` (2026-12-16), which had known jump and AMO bugs, fails in all 16 programs tried.
+- Whole programs: `V0/new_program.asm` ends with x31 = 0 (pass), recursive Fibonacci(12) = 144, and a bubble sort of 8
+  signed numbers is correct.
+- After reset the PC and all registers are 0.
+- Memory Unit: `Enable` = 0 turns off every port and outputs 0. `Write` and `funct3` pick the right port.
+- Halt: see §8a for the cases that don't halt yet.
 
-- Control unit: every output is correct for all RV32IMA instructions, including ADDI with a negative
-  immediate, SRAI vs SRLI, all 11 AMOs, LR/SC, ECALL (Halt) and FENCE (a no-op). See §10/§11.
-- Immediate generator: B, J and U are correct; I and S are correct again after `a34dc60` (re-simulated
-  2026-12-12).
-- COND unit: all 6 branch conditions are correct, including signed and unsigned edge cases. See §13.
-  Gating re-checked 2026-12-12: BEQ with Branch = 0 doesn't fire; with Branch = 1 it does.
-- Writeback mux (`Datapath`) and PC+4.
+The simulation can't show how the **game** treats width mismatches, z-states and out-of-range RAM addresses, so the
+in-game tests in Part 2 still matter. Warnings to check in game, in components `V0` uses:
 
-### 0e. Re-export of `edd11c8` (2026-12-12)
+- [ ] Nets narrower than the pin, which the game must zero-extend: SLT/SLTU in the `RV32IMA ALU` at (39, −31) and
+      (39, −28), `SC_FAIL` in the `Datapath` at (−49, −20), and the constant 4 in the `PC register and counter`.
+- [ ] `register unit`: 32-bit nets into 5-bit custom inputs at (8, −112) and (−29, −80), and 5-bit nets into 32-bit
+      switches at (−24, −88) and (−33, −80).
+- [ ] `Memory Unit`: 3-/4-bit clash on the size decoder at (−110, 89) / (−121, 89).
 
-Ran `tools/tc2verilog.py -v` as CI does: 78 modules, 9 errors, 165 warnings, and Icarus compiles it cleanly.
-All 9 errors are the draft `8-bit RV-Divider`, which uses a component that isn't in the repo (the CPU doesn't
-use it). It was deleted in `f85ba0e`; at `06fddea` the export has 0 errors and 148 warnings. `register unit` `Output data A` now exports as 32 bits. The I/S immediates were re-simulated on 2026-12-12
-(correct). SLT/SLTU were retested after `a469189` (correct).
-
-Re-export at `77dcb81` (2026-12-12): 0 errors, 138 warnings. The ALU splitter warnings, the Memory Unit's
-32→8/16-bit warnings and the `V0` loose wire at (44, 33) are gone.
-
-Re-export at `c73b23f` (2026-12-16): 0 errors, 141 warnings. Simulated all of `V0` with short programs:
-
-- The test program in `V0/new_program.asm` (as of that commit) gives x4 = 35, x5 = 30, x6 = 1050.
-- LB/LBU at all 4 byte offsets, LH/LHU at both halves, LW, and SB/SH/SW with read-back: all correct.
-- ECALL halts.
-- Still wrong: negative JAL/branch offsets, JALR, AMOADD and SC.W (§0a). (All fixed as of
-  2026-12-17.)
+"Wire end touches no pin" warnings are intentional loose wires (see [`docs/decisions.md`](docs/decisions.md)).
 
 ---
 
 # Part 1: Engineering
 
-## 1. Control unit (main decoder): built, needs testing
+## 1. Control unit (main decoder): built
 
 Built on 2026-12-01. It's a component that takes `opcode` (7 bits), plus `funct3`,
 `funct7` and `funct5` where needed, and outputs every control line the datapath uses.
@@ -160,7 +109,7 @@ The A extension unit only does the math. The atomic behavior is built in `V0` an
       `cc926fd`), currently driven by Halt. AMOs turned out not to need it (§6). A multi-cycle divider would still
       need a sequencer that drives it.
 - [ ] **Reset.** Make sure the PC starts at the reset vector and the registers start at 0. With the §8d memory map,
-      that's `0x80000000` (§8g).
+      that's `0x80000000` (§8g). In simulation the PC and all registers are 0 after reset; check in game.
 
 ## 8. System support: CSRs, traps, timer and I/O
 
@@ -170,6 +119,17 @@ The A extension unit only does the math. The atomic behavior is built in `V0` an
 
 Decided 2026-12-17: illegal opcodes, misaligned loads/stores/atomics and misaligned jump targets all halt. The PC
 stays on the faulting instruction, and that instruction writes nothing. Design only, not simulated yet.
+
+What `V0` does today (simulated 2026-12-17):
+
+| Case | Result |
+|---|---|
+| Any SYSTEM instruction (ECALL, EBREAK, CSR ops, MRET, WFI) | halts, writes nothing |
+| Unsupported opcode ending in `11`, e.g. `0xFFFFFFFF` | halts, writes nothing |
+| Valid opcode with wrong low bits, e.g. `0x00000000` | **runs** as if the low bits were `11` (`0x00000000` acts as `lb x0, 0(x0)`) |
+| Misaligned load or store | **goes through**, across the word boundary |
+| `jalr` to address 6 | **jumps there** and writes the link register |
+| Branch with `funct3` = 2 | **not caught**: not taken, keeps going |
 
 - [ ] **Illegal opcodes** (in the Control unit): the `opcode class line decoder` only looks at `opcode[6:2]`, so
       `0x00000000` looks like a LOAD. Every valid 32-bit instruction ends in `11`, so add
@@ -340,10 +300,13 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
 # Part 2: Testing
 
+Everything in §10–§14 is already correct in simulation (§0). These boxes are for the **in-game** tests, except §14b,
+which isn't built yet.
+
 ## 10. Control unit
 
 - [ ] **Test every output** for each opcode class against the signal table in §1, one instruction class
-      at a time. Most deciders were generated in bulk (`6c81f9a`), so check them, don't assume they're right.
+      at a time.
 - [ ] Check in-game that **Halt** fires exactly when intended (§8a, §16).
 
 ## 11. ALU opcode decider
@@ -362,19 +325,12 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 
 ## 12. ALU results
 
-- [ ] **Check the ALU's result for every op** before connecting it up. Commit `0bbccd5` says the RV32IM ALU
-      was "untested", and the A extension merge (`24bc061`) hasn't been tested either. Edge cases:
-  - All 8 M ops correct in simulation on 2026-12-14 (3100 edge + random cases each, against a reference
-    model). Bugs found and fixed first: `sub`'s `not_word` was fixed at 8 bits, so every divider subtract
-    was wrong (`30e3ab3`); the MUL, MULH and MULHU static indexers were 31 bits wide, dropping bit 31
-    (`d14e927`); MULHU's `mul` took plain 32-bit inputs, so its high half was always 0 (32→64 zero
-    extenders added, committed in `e5acb94`). Check one MULHU in game (`0xFFFFFFFF × 0xFFFFFFFF` →
-    `0xFFFFFFFE`) to confirm the game's auto-width `mul` gives a 64-bit product.
+- [ ] Check the ALU's result for every op, including DIV/REM by zero, `0x80000000 / -1`, shifts by 32 or more, and
+      SLT vs SLTU at `0x7FFFFFFF` / `0x80000000`.
+- [ ] Check one MULHU (`0xFFFFFFFF × 0xFFFFFFFF` → `0xFFFFFFFE`) to confirm that the game's auto-width `mul` gives a
+      64-bit product.
 
 ## 13. JMP-COND unit
-
-All of the branch, gating, JAL and JALR cases below are correct in simulation (2026-12-17, §0a). The boxes are for
-the in-game tests.
 
 - [ ] Confirm `Shift` is the already sign-extended B/J immediate, with bit 0 = 0 (so no extra shift is
       applied inside).
@@ -386,9 +342,6 @@ the in-game tests.
 
 ## 14a. Memory unit
 
-All of these are correct in simulation except `Enable` = 0, which wasn't tested on its own (2026-12-16, §0e).
-The boxes are for the in-game tests.
-
 - [ ] LB / LH / LW / LBU / LHU at each byte offset, with values that have the top bit set (e.g. `0x80`,
       `0xFF`, `0x8000`), to check sign vs zero extension.
 - [ ] SB / SH / SW, then read back as a word to check only the right bytes changed and the byte order is
@@ -398,7 +351,7 @@ The boxes are for the in-game tests.
 ## 14. Register unit timing
 
 - [ ] Check that a register write and a register read in the same tick behave as intended. Example:
-      `addi x1,x1,1` must read the old x1 and write the new one. Correct in simulation (2026-12-17); check in game.
+      `addi x1,x1,1` must read the old x1 and write the new one.
 
 ## 14b. System support (§8)
 
@@ -416,13 +369,13 @@ The boxes are for the in-game tests.
 
 - [ ] For compiled C and `riscv-tests`, set up a toolchain (`riscv64-unknown-elf-gcc -march=rv32ima -mabi=ilp32` or an online assembler) plus
       a script to turn the output into a format TC's program component accepts.
-- [ ] Write small test programs, one per instruction group: arithmetic, immediates, LUI/AUIPC, branches,
+- [ ] Write small in-game test programs, one per instruction group: arithmetic, immediates, LUI/AUIPC, branches,
       JAL/JALR (function call + return), loads and stores at every size and offset, M ops, and A ops
       (LR/SC success and failure, each AMO). Started: the first program covered ADDI,
       ADD, SUB and MUL. `V0/new_program.asm` is now the A-extension test: AMOADD, AMOMIN, AMOMINU and LR/SC pass
       in game (2026-12-17). Still to test: AMOSWAP, AMOXOR, AMOAND, AMOOR, AMOMAX, AMOMAXU.
 - [ ] Port or adapt the official `riscv-tests` (rv32ui, rv32um, rv32ua) once the basics work.
-- [ ] Write a full program: Fibonacci, or a sort over an array in RAM.
+- [ ] Write a full program and run it in game: Fibonacci, or a sort over an array in RAM. (Both work in simulation, §0.)
 
 ---
 
@@ -430,8 +383,7 @@ The boxes are for the in-game tests.
 
 ## 16. Documentation
 
-- [ ] Write down exactly when **Halt** fires. Decided 2026-12-17: illegal opcodes, and misaligned accesses
-      and jump targets (§8a, not built yet). As built, all of SYSTEM also fires it (ECALL, EBREAK and CSR ops).
+- [ ] Write down exactly when **Halt** fires: today's behavior is in the table in §8a, plus the faults §8a adds.
       Once §8c is built, all of these trap instead, and only power-off (§8f) halts.
 - [ ] Write down what **Address select** means. In `V0` it drives the `Address mux`: 1 = rs1 (AMO/LR/SC),
       0 = ALU result (normal loads/stores). **Branch** is also a raw class line.
@@ -441,14 +393,14 @@ The boxes are for the in-game tests.
 
 ## 17. In-game labels and descriptions
 
-- [ ] Label the unlabeled pins: I-type and S-type inputs/outputs, the A extension unit output, the
-      M extension output, the 5-bit decoder outputs, and the ALU opcode decider's output.
+- [ ] Label the unlabeled pins: inputs and outputs of the B/I/J/S/U-type units, and the outputs of the A extension
+      unit, the M extension, the `Datapath`, the 8→32 / 16→32 extenders and the control unit's deciders.
 - [ ] Add a description to the control unit listing every output and its encoding (especially
       WB sel, ALU A/B select and Imm format).
 - [ ] Fill in the ALU description (right now it just says `"The RV ALU"`), including the opcode table,
-      and label the 5-bit decoder outputs or add comments next to them, so it's visible in-game.
-- [ ] Add descriptions to the components that have none: register unit, the A extension unit, and the
-      Memory Unit (pins, and that `funct3` selects size and signedness).
+      so it's visible in-game.
+- [ ] Add descriptions to the components that have none: register unit, the A extension unit, the
+      `Datapath`, the `reservation unit`, and the Memory Unit (pins, and that `funct3` selects size and signedness).
 
 ## 18. Housekeeping
 
