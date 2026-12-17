@@ -65,14 +65,13 @@
     {"color": 0, "comment": "", "start": [-24, -32], "segments": [[3, 4]]},
     {"color": 6, "comment": "", "start": [-24, -24], "segments": [[3, 8], [4, 8]]},
     {"color": 1, "comment": "", "start": [-39, -1], "segments": [[3, 1]]},
-    {"color": 1, "comment": "", "start": [-39, -1], "segments": [[6, 31]]},
+    {"color": 1, "comment": "", "start": [-39, -1], "segments": [[6, 30]]},
     {"color": 0, "comment": "", "start": [-32, -29], "segments": [[6, 3]]},
     {"color": 8, "comment": "", "start": [-37, -33], "segments": [[0, 2]]},
     {"color": 8, "comment": "", "start": [-37, -8], "segments": [[6, 25]]},
     {"color": 8, "comment": "", "start": [-37, -8], "segments": [[4, 3]]},
-    {"color": 10, "comment": "", "start": [-40, -31], "segments": [[6, 1]]},
-    {"color": 10, "comment": "", "start": [-35, -31], "segments": [[4, 5]]},
-    {"color": 1, "comment": "", "start": [-39, -32], "segments": [[0, 4]]},
+    {"color": 10, "comment": "", "start": [-40, -32], "segments": [[0, 5]]},
+    {"color": 1, "comment": "", "start": [-39, -31], "segments": [[0, 4]]},
     {"color": 3, "comment": "", "start": [-31, -29], "segments": [[4, 1]]}
   ]
 }
