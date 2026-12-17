@@ -35,6 +35,10 @@ Update 2026-12-17 (`3209c5e`, `0ca199a`, `e35c50b`): **jumps work.** The JMP uni
 the JALR `& ~1` bug turned out to be a `tc2verilog.py` bug, not a circuit bug (§0a, §0d). Backward loops and
 function call/return run correctly in a simulation of all of `V0`. Still open in §0a: AMOs and SC.W.
 
+Update 2026-12-17 (`d2ee441` → `355dd22`): **the A extension is done.** `V0` has an `AMO LOAD` port, AMOs store the
+ALU result, and the new `reservation unit` handles LR/SC (§6). The test program in `V0/new_program.asm` passes in
+game: AMOADD, AMOMIN, AMOMINU, and LR/SC success and failure. That closes the AMO and SC.W bugs in §0a.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -50,11 +54,11 @@ the PC component now has a **PC+4** output.
 0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it). Five are fixed
    in `a34dc60`; the ALU `Result`, the Memory Unit load addresses, the instruction delay line and Halt were
    fixed 2026-12-12, the Memory Unit load path 2026-12-16, and the JMP negative offsets 2026-12-17 (the JALR
-   `& ~1` bug was an export error). Next up: AMOs and SC.W.
+   `& ~1` bug was an export error). AMOs and SC.W were fixed 2026-12-17 too.
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
-3. ~~Set up the shared RAM in `V0`: size and program loading (§0b, §5).~~ Done 2026-12-15. Finish the datapath muxes (§4: only
-   the ALU A mux's memory-data input is missing).
+3. ~~Set up the shared RAM in `V0`: size and program loading (§0b, §5).~~ Done 2026-12-15. ~~Finish the datapath
+   muxes (§4).~~ Done 2026-12-17.
 4. ~~Add the missing **load signedness** output to the control unit.~~ Not needed: the memory unit takes
    `funct3` directly.
 5. ~~Build the memory / load-store unit (§5).~~ Done 2026-12-04.
@@ -140,16 +144,19 @@ depend on a pin width or pin position the converter might get wrong.
   - Simulated: forward JAL/BEQ, BNE not taken, JAL link, AUIPC, SW/LW, overwriting the next instruction, ECALL.
 - [x] **Halt doesn't halt.** **Fixed 2026-12-12, simplified 2026-12-15 [sim]:** `HOLD` freezes the PC, so
       ECALL is fetched again every tick (it writes nothing) and nothing after it runs. Check in game.
-- [ ] **AMOs compute the wrong thing:**
-  - [ ] The ALU A mux only uses bit 0 of `ALU A select` (AUIPC → PC). Bit 1 (memory data, for AMOs) isn't
+- [x] **AMOs compute the wrong thing:** **Fixed 2026-12-17 [tested in game]** (`d2ee441` → `66df2b6`), see §6.
+  - [x] The ALU A mux only uses bit 0 of `ALU A select` (AUIPC → PC). Bit 1 (memory data, for AMOs) isn't
         wired, so the ALU computes `rs1 op rs2` instead of `mem op rs2`.
-  - [ ] The Memory Unit's `Store Data` is always rs2, never the ALU result, so every AMO behaves like
+  - [x] The Memory Unit's `Store Data` is always rs2, never the ALU result, so every AMO behaves like
         AMOSWAP.
-  - [ ] rd gets 0 instead of the old memory value [sim, 2026-12-16]: with `Write` on, the Memory Unit turns all
+  - [x] rd gets 0 instead of the old memory value [sim, 2026-12-16]: with `Write` on, the Memory Unit turns all
         of its load ports off.
-  - [ ] The read and the write happen in the same tick with no sequencing (see §6, §7).
-- [ ] **SC.W always fails but still stores.** `SC output` is just the `IsSc` bit, so rd always gets 1, while
+  - [x] The read and the write happen in the same tick with no sequencing (see §6, §7). Not a problem: the
+        separate `AMO LOAD` port reads the old value in the same tick, so no sequencer is needed.
+- [x] **SC.W always fails but still stores.** `SC output` is just the `IsSc` bit, so rd always gets 1, while
       MemWrite is on for SC. There's no reservation register (§6), so any LR/SC retry loop never ends.
+      **Fixed 2026-12-17 [tested in game]** (`452d782` → `73ab4b0`): the `reservation unit` drives `SC_FAIL`, which
+      goes to rd and blocks the store.
 
 ### 0b. Check in game
 
@@ -224,10 +231,10 @@ Re-export at `77dcb81` (2026-12-12): 0 errors, 138 warnings. The ALU splitter wa
 
 Re-export at `c73b23f` (2026-12-16): 0 errors, 141 warnings. Simulated all of `V0` with short programs:
 
-- The test program in `V0/new_program.asm` gives x4 = 35, x5 = 30, x6 = 1050.
+- The test program in `V0/new_program.asm` (as of that commit) gives x4 = 35, x5 = 30, x6 = 1050.
 - LB/LBU at all 4 byte offsets, LH/LHU at both halves, LW, and SB/SH/SW with read-back: all correct.
 - ECALL halts.
-- Still wrong: negative JAL/branch offsets, JALR, AMOADD and SC.W (§0a). (Jumps and branches are fixed as of
+- Still wrong: negative JAL/branch offsets, JALR, AMOADD and SC.W (§0a). (All fixed as of
   2026-12-17.)
 
 Still flagged in components the CPU uses (SRA/SRL are in §0b; loose wire ends are
@@ -299,8 +306,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`, `Address mux`, and the
 `Datapath` component for writeback).
 
-- [ ] **ALU A mux**: rs1 / PC / memory data. rs1/PC works; the memory-data input is missing (only bit 0 of
-      `ALU A select` is used, see §0a AMOs).
+- [x] **ALU A mux**: rs1 / PC / memory data. The memory-data input (for AMOs) was added 2026-12-17.
 - [x] **ALU B mux**: rs2 / immediate.
 - [x] **Writeback mux** into register unit `Input data` (`Datapath`, WB sel 0–4 in this order):
   - ALU result (OP, OP-IMM, AUIPC)
@@ -318,7 +324,7 @@ These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`,
       self-modifying code possible.
 - [x] **Load a program into the RAM.** Done 2026-12-15: the RAM's `init_data` is `assembler` (`fc224b5`),
       `V0/spec.isa` is a little-endian RV32IM definition (`77a76d5`), and the program is attached (`fff3125`).
-- [ ] Add the A extension (LR.W, SC.W, AMO\*.W) to `V0/spec.isa`; it only covers RV32IM.
+- [x] Add the A extension (LR.W, SC.W, AMO\*.W) to `V0/spec.isa`. Done 2026-12-17 (`be739c7`).
 - [x] **Data memory**: the `Memory Unit` component, a 2^32-byte RAM (`8fcd28c`), byte-addressed and
       little-endian.
 - [x] Decide whether instructions and data share one RAM: yes, they share it (2026-12-15).
@@ -336,18 +342,18 @@ These are built in `V0` (`6b894c5`), at the top level (`ALU A mux`, `ALU B mux`,
 - [ ] Optional memory-mapped I/O: a console or LED output at a fixed address, so test programs can
       report pass/fail.
 
-## 6. A extension: memory side
+## 6. A extension: memory side (done 2026-12-17)
 
-The A extension unit only does the math. The atomic behavior still has to be built:
+The A extension unit only does the math. The atomic behavior is built in `V0` and the `reservation unit`:
 
-- [ ] **LR.W**: load mem[rs1] into rd, and set a **reservation register** (address + valid bit).
-- [ ] **SC.W**: if the reservation is valid and matches rs1, store rs2 and write 0 to rd. Otherwise write 1
+- [x] **LR.W**: load mem[rs1] into rd, and set a **reservation register** (address + valid bit).
+- [x] **SC.W**: if the reservation is valid and matches rs1, store rs2 and write 0 to rd. Otherwise write 1
       to rd and skip the store. Clear the reservation either way.
-- [ ] **AMO\*.W**: read `t = mem[rs1]`, write `rd = t`, then write `mem[rs1] = ALU(t, rs2)`. This needs a
+- [x] **AMO\*.W**: read `t = mem[rs1]`, write `rd = t`, then write `mem[rs1] = ALU(t, rs2)`. This needs a
       read *and* a write in the same instruction, so either use a 2-cycle sequence (see §7) or a RAM setup
-      that reads and writes in one tick.
+      that reads and writes in one tick. Built the second way, with a separate `AMO LOAD` port.
 - [ ] Decide whether any store to the reserved address clears the reservation. It's optional on a single
-      hart, but simple to add.
+      hart, but simple to add. As built, ordinary stores don't clear it; only an SC does (or a new LR replaces it).
 
 ## 7. Timing / clocking decisions
 
@@ -355,8 +361,8 @@ The A extension unit only does the math. The atomic behavior still has to be bui
       slow clock set by the ripple-array divider (ALU delay 5855) for the first version.
 - [ ] After v1 works: replace the ripple-array divider with a carry-lookahead (log-time) divider.
 - [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
-      `cc926fd`), currently driven by Halt. AMOs (and a multi-cycle divider) still need a sequencer that drives
-      it.
+      `cc926fd`), currently driven by Halt. AMOs turned out not to need it (§6). A multi-cycle divider would still
+      need a sequencer that drives it.
 - [ ] **Reset.** Make sure the PC starts at 0 (or wherever the reset vector is) and the registers start at 0.
 
 ## 8. SYSTEM / FENCE / CSR
@@ -450,12 +456,14 @@ The boxes are for the in-game tests.
 
 ## 15. Whole-CPU test programs
 
-- [x] Assemble programs in game: `V0/spec.isa` covers RV32IM and the common pseudo-instructions (`77a76d5`).
+- [x] Assemble programs in game: `V0/spec.isa` covers RV32IMA and the common pseudo-instructions (`77a76d5`).
 - [ ] For compiled C and `riscv-tests`, set up a toolchain (`riscv64-unknown-elf-gcc -march=rv32ima -mabi=ilp32` or an online assembler) plus
       a script to turn the output into a format TC's program component accepts.
 - [ ] Write small test programs, one per instruction group: arithmetic, immediates, LUI/AUIPC, branches,
       JAL/JALR (function call + return), loads and stores at every size and offset, M ops, and A ops
-      (LR/SC success and failure, each AMO). Started: `V0/new_program.asm` covers ADDI, ADD, SUB and MUL.
+      (LR/SC success and failure, each AMO). Started: the first program covered ADDI,
+      ADD, SUB and MUL. `V0/new_program.asm` is now the A-extension test: AMOADD, AMOMIN, AMOMINU and LR/SC pass
+      in game (2026-12-17). Still to test: AMOSWAP, AMOXOR, AMOAND, AMOOR, AMOMAX, AMOMAXU.
 - [ ] Port or adapt the official `riscv-tests` (rv32ui, rv32um, rv32ua) once the basics work.
 - [ ] Write a full program: Fibonacci, or a sort over an array in RAM.
 
