@@ -430,6 +430,52 @@ remu %d(register), %x(register), %y(register)
 0000001 %y[4:0] %x[4:0] 111 %d[4:0] 0110011
 # %d = remainder of %x / %y (unsigned).
 
+; ---------- A extension ----------
+
+lr.w %d(register), ( %base(register) )
+00010 00 00000 %base[4:0] 010 %d[4:0] 0101111
+# %d = word at %base. Reserves %base.
+
+sc.w %d(register), %y(register), ( %base(register) )
+00011 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# If %base is still reserved: store %y there, %d = 0. Else %d = 1.
+
+amoadd.w %d(register), %y(register), ( %base(register) )
+00000 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store old + %y there.
+
+amoswap.w %d(register), %y(register), ( %base(register) )
+00001 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store %y there.
+
+amoxor.w %d(register), %y(register), ( %base(register) )
+00100 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store old XOR %y there.
+
+amoor.w %d(register), %y(register), ( %base(register) )
+01000 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store old OR %y there.
+
+amoand.w %d(register), %y(register), ( %base(register) )
+01100 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store old AND %y there.
+
+amomin.w %d(register), %y(register), ( %base(register) )
+10000 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store smaller of old and %y (signed) there.
+
+amomax.w %d(register), %y(register), ( %base(register) )
+10100 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store larger of old and %y (signed) there.
+
+amominu.w %d(register), %y(register), ( %base(register) )
+11000 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store smaller of old and %y (unsigned) there.
+
+amomaxu.w %d(register), %y(register), ( %base(register) )
+11100 00 %y[4:0] %base[4:0] 010 %d[4:0] 0101111
+# %d = old word at %base, then store larger of old and %y (unsigned) there.
+
 ; ---------- System ----------
 
 fence
