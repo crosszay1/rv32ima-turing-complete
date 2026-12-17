@@ -70,8 +70,14 @@ def _bits(n, x, top, prefix, kind, w):
     return [(kind, "%s%d" % (prefix, i), (x, top + i), w) for i in range(n)]
 
 
-def _part_width(n):
+# word_size is the width of a part's *output*: the whole joined word for a maker_word,
+# but each single piece for a splitter_word (a splitter_word_4 set to 8 takes 32 bits).
+def _maker_in_width(n):
     return lambda c: "A" if c["word_size"] == AUTO else max(1, c["word_size"] // n)
+
+
+def _splitter_in_width(n):
+    return lambda c: "A" if c["word_size"] == AUTO else c["word_size"] * n
 
 
 PINS = {
@@ -103,12 +109,12 @@ PINS = {
     "splitter_bit_2": [I("in", -1, 0, 2)] + _bits(2, 1, -1, "out", "out", 1),
     "splitter_bit_4": [I("in", -1, 0, 4)] + _bits(4, 1, -1, "out", "out", 1),
     "splitter_bit_8": [I("in", -1, 0, 8)] + _bits(8, 1, -3, "out", "out", 1),
-    "maker_word_2": _bits(2, -1, -1, "in", "in", _part_width(2)) + [O("out", 1, 0)],
-    "maker_word_4": _bits(4, -1, -1, "in", "in", _part_width(4)) + [O("out", 1, 0)],
-    "maker_word_8": _bits(8, -1, -3, "in", "in", _part_width(8)) + [O("out", 1, 0)],
-    "splitter_word_2": [I("in", -1, 0)] + _bits(2, 1, -1, "out", "out", _part_width(2)),
-    "splitter_word_4": [I("in", -1, 0)] + _bits(4, 1, -1, "out", "out", _part_width(4)),
-    "splitter_word_8": [I("in", -1, 0)] + _bits(8, 1, -3, "out", "out", _part_width(8)),
+    "maker_word_2": _bits(2, -1, -1, "in", "in", _maker_in_width(2)) + [O("out", 1, 0)],
+    "maker_word_4": _bits(4, -1, -1, "in", "in", _maker_in_width(4)) + [O("out", 1, 0)],
+    "maker_word_8": _bits(8, -1, -3, "in", "in", _maker_in_width(8)) + [O("out", 1, 0)],
+    "splitter_word_2": [I("in", -1, 0, _splitter_in_width(2))] + _bits(2, 1, -1, "out", "out", "W"),
+    "splitter_word_4": [I("in", -1, 0, _splitter_in_width(4))] + _bits(4, 1, -1, "out", "out", "W"),
+    "splitter_word_8": [I("in", -1, 0, _splitter_in_width(8))] + _bits(8, 1, -3, "out", "out", "W"),
     "concatenator_2": _bits(2, -1, -1, "in", "in", "A") + [O("out", 1, 0, "A")],
     "concatenator_4": _bits(4, -1, -1, "in", "in", "A") + [O("out", 1, 0, "A")],
     "concatenator_8": _bits(8, -1, -3, "in", "in", "A") + [O("out", 1, 0, "A")],
