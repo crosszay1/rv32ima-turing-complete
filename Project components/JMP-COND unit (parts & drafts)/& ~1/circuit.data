@@ -67,8 +67,18 @@
     {"color": 0, "comment": "", "start": [-15, -45], "segments": [[4, 2]]},
     {"color": 0, "comment": "", "start": [-13, -49], "segments": [[0, 2]]},
     {"color": 0, "comment": "", "start": [-21, -49], "segments": [[0, 2]]},
-    {"color": 0, "comment": "", "start": [-21, -48], "segments": [[1, 2], [2, 1], [1, 1], [0, 4], [7, 2], [6, 1], [7, 1]]},
-    {"color": 0, "comment": "", "start": [-11, -47], "segments": [[3, 3], [4, 4], [5, 3]]},
-    {"color": 0, "comment": "", "start": [-21, -46], "segments": [[1, 2], [0, 5], [7, 2], [0, 1]]}
+    {"color": 4, "comment": "", "start": [-21, -42], "segments": [[6, 4]]},
+    {"color": 4, "comment": "", "start": [-11, -42], "segments": [[4, 10]]},
+    {"color": 4, "comment": "", "start": [-11, -46], "segments": [[2, 4]]},
+    {"color": 4, "comment": "", "start": [-12, -47], "segments": [[0, 1]]},
+    {"color": 4, "comment": "", "start": [-12, -43], "segments": [[6, 4]]},
+    {"color": 4, "comment": "", "start": [-20, -43], "segments": [[0, 8]]},
+    {"color": 4, "comment": "", "start": [-20, -47], "segments": [[2, 4]]},
+    {"color": 4, "comment": "", "start": [-21, -47], "segments": [[0, 1]]},
+    {"color": 4, "comment": "", "start": [-19, -48], "segments": [[4, 2]]},
+    {"color": 4, "comment": "", "start": [-19, -48], "segments": [[2, 4]]},
+    {"color": 4, "comment": "", "start": [-13, -48], "segments": [[0, 2]]},
+    {"color": 4, "comment": "", "start": [-13, -44], "segments": [[6, 4]]},
+    {"color": 4, "comment": "", "start": [-19, -44], "segments": [[0, 6]]}
   ]
 }
