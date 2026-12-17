@@ -31,6 +31,10 @@ the register probes. The Memory Unit no longer shorts its load outputs together 
 all of `V0` (§0e). The same four items in §0a are still open; JMP negative offsets and JALR come first, since
 loops and function returns don't work without them.
 
+Update 2026-12-17 (`3209c5e`, `0ca199a`, `e35c50b`): **jumps work.** The JMP unit's negative offsets are fixed, and
+the JALR `& ~1` bug turned out to be a `tc2verilog.py` bug, not a circuit bug (§0a, §0d). Backward loops and
+function call/return run correctly in a simulation of all of `V0`. Still open in §0a: AMOs and SC.W.
+
 Status as of 2026-12-05. The **JMP-COND unit** now handles gating, JAL and JALR (`JMP-COND unit mk2`,
 `c6f3c87`); it still needs testing (§13). The **memory unit** is built (`5bbddc8` → `b415bae`): a byte-addressed,
 little-endian 2^32-byte RAM with 8/16/32-bit load and store ports, picked by `funct3`, with new 8→32 and
@@ -45,7 +49,8 @@ the PC component now has a **PC+4** output.
 
 0. Fix the bugs in §0 (found 2026-12-11 by exporting `f0fac81` to Verilog and simulating it). Five are fixed
    in `a34dc60`; the ALU `Result`, the Memory Unit load addresses, the instruction delay line and Halt were
-   fixed 2026-12-12, and the Memory Unit load path 2026-12-16. Next up: the JMP negative-offset and JALR `& ~1` bugs.
+   fixed 2026-12-12, the Memory Unit load path 2026-12-16, and the JMP negative offsets 2026-12-17 (the JALR
+   `& ~1` bug was an export error). Next up: AMOs and SC.W.
 1. Test every decider against the signal table in §1 (see §10), and test the memory unit (§14a).
 2. ~~Fix the JMP-COND unit (§3: gating, JAL, JALR).~~ Done in `JMP-COND unit mk2` (`c6f3c87`). Test it (§13).
 3. ~~Set up the shared RAM in `V0`: size and program loading (§0b, §5).~~ Done 2026-12-15. Finish the datapath muxes (§4: only
@@ -103,20 +108,24 @@ depend on a pin width or pin position the converter might get wrong.
       the switch before it, so chained switches don't work.
       **Fixed 2026-12-16 [sim]** (`629758a` → `c73b23f`): muxes pick the sign/zero extender, one switch per size
       drives `Output`, and the swapped sign/zero wires were corrected. Finish the in-game tests in §14a.
-- [ ] **JMP unit: negative offsets are wrong [sim].** The adder gets `B = Imm[30:0]`, `Sub = Imm[31]`, so it
+- [x] **JMP unit: negative offsets are wrong [sim].** The adder gets `B = Imm[30:0]`, `Sub = Imm[31]`, so it
       computes `PC − Imm[30:0]`, not `PC + Imm`. Example: JAL −8 at `0x100` → `0x80000108` (should be `0xF8`).
       Every backward branch and loop breaks. Fix: feed all 32 bits of Imm to an `add` (Sub = 0).
       Still there on 2026-12-16 (re-simulated in `V0`: JAL −8 at `0x0C` → `0x80000014`, and a BNE loop fails the
       same way).
+      **Fixed 2026-12-17 [sim]** (`3209c5e`, then the reversed PC/rs1 mux in `0ca199a`): New PC and Override are
+      correct in 40,000 edge + random cases, and backward JAL, BNE and BLT work in `V0`.
 - [x] **`32-bit maker` drops bit 0 [sim].** Bit 0 is tied to 0, and the `_0` input wire ends at (-8, -124)
       without touching the pin. As a result, I-type and S-type immediates lose their low bit: `addi -1` adds
       −2, `addi 2047` adds 2046, `srai 3` shifts by 2, and `sb x, 1(y)` stores to offset 0. B/J/U are fine
       only because their bit 0 is always 0. Fix: reconnect `_0` inside `32-bit maker`.
       **Fixed in `a34dc60`** (the `_0` wire now reaches the pin). Re-simulated 2026-12-12: `addi -1` →
       `ffffffff`, `addi 2047` → `7ff`, S-type +1/−1 correct.
-- [ ] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
+- [x] **JALR `& ~1` scrambles the target [sim, check in game].** Its `splitter_word_4` is fixed at 8 bits
       (every working splitter in the repo is auto width). `0x1235 + 4` → `0x00030200`, `0x1000 − 4` →
       `0x100` (re-simulated 2026-12-12). Still there on 2026-12-16: `jalr` to `0x10` goes to `0x10000`. Simpler fix: AND with the constant `0xFFFFFFFE`.
+      **Not a circuit bug:** the exporter had the splitter width wrong (§0d), fixed 2026-12-17 in `e35c50b`.
+      Re-simulated: odd targets, negative immediates, the link value and call/return are all correct.
 - [x] **Circular dependency in `V0`.** First worked around with a delay line on the instruction (`f0fac81`),
       which broke timing and was patched on 2026-12-12 (`77dcb81`: PC − 4 adder, flush mux, halt hold mux).
       **Fixed properly 2026-12-15 [sim, loop error confirmed gone in game]:**
@@ -200,6 +209,8 @@ depend on a pin width or pin position the converter might get wrong.
       Fixed 2026-12-12: both branches are `$signed` now (checked in Icarus: `80000010 >>> 4` = `f8000001`).
 - [x] RAM ports are always exported little-endian; the RAM's `little_endian` flag is ignored. (Harmless for
       `V0` now that its RAM is little-endian, but still wrong.) Fixed 2026-12-12: the RAM's flag sets the byte order.
+- [x] Splitter width: `word_size` is the width of each **output**, but the exporter divided it by the number of
+      outputs. This caused the false JALR `& ~1` bug in §0a. Fixed 2026-12-17 (`e35c50b`).
 
 ### 0e. Re-export of `edd11c8` (2026-12-12)
 
@@ -216,7 +227,8 @@ Re-export at `c73b23f` (2026-12-16): 0 errors, 141 warnings. Simulated all of `V
 - The test program in `V0/new_program.asm` gives x4 = 35, x5 = 30, x6 = 1050.
 - LB/LBU at all 4 byte offsets, LH/LHU at both halves, LW, and SB/SH/SW with read-back: all correct.
 - ECALL halts.
-- Still wrong: negative JAL/branch offsets, JALR, AMOADD and SC.W (§0a).
+- Still wrong: negative JAL/branch offsets, JALR, AMOADD and SC.W (§0a). (Jumps and branches are fixed as of
+  2026-12-17.)
 
 Still flagged in components the CPU uses (SRA/SRL are in §0b; loose wire ends are
 intentional and ignored):
@@ -350,8 +362,9 @@ The A extension unit only does the math. The atomic behavior still has to be bui
 ## 8. SYSTEM / FENCE / CSR
 
 - [x] FENCE / FENCE.I: decode them as a NOP. (Simulated: FENCE gives Halt = 0 and no writes.)
-- [ ] ECALL / EBREAK: at minimum, use them as a **halt** signal so test programs can stop the simulation.
+- [x] ECALL / EBREAK: at minimum, use them as a **halt** signal so test programs can stop the simulation.
       The decode side is done (ECALL gives Halt = 1), and since 2026-12-12 Halt latches and stops the CPU (§0a).
+      EBREAK also gives Halt = 1 in simulation (2026-12-17).
 - [ ] Decide whether to support Zicsr. The decoder already outputs `csr_addr`, but RV32IMA doesn't require
       CSRs. If they're left out, remove the output or mark it unused.
 
@@ -408,6 +421,9 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 
 ## 13. JMP-COND unit
 
+All of the branch, gating, JAL and JALR cases below are correct in simulation (2026-12-17, §0a). The boxes are for
+the in-game tests.
+
 - [ ] Confirm `Shift` is the already sign-extended B/J immediate, with bit 0 = 0 (so no extra shift is
       applied inside).
 - [ ] Run the branch tests: BEQ, BNE, BLT, BGE, BLTU, BGEU, each taken and not taken, with forward and
@@ -430,7 +446,7 @@ The boxes are for the in-game tests.
 ## 14. Register unit timing
 
 - [ ] Check that a register write and a register read in the same tick behave as intended. Example:
-      `addi x1,x1,1` must read the old x1 and write the new one.
+      `addi x1,x1,1` must read the old x1 and write the new one. Correct in simulation (2026-12-17); check in game.
 
 ## 15. Whole-CPU test programs
 
