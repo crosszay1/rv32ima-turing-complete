@@ -7,3 +7,6 @@ circuit_backup_*.data
 
 # Local Verilog exports (CI publishes them as an artifact).
 build/
+
+# Python bytecode caches, in every folder.
+__pycache__/
