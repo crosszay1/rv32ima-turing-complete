@@ -79,7 +79,8 @@
     {"kind": "custom", "pos": [46, 6], "rot": 0, "id": 3082616350513469820, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 611514912512959946, "custom_word_sizes": []},
     {"kind": "custom", "pos": [37, 16], "rot": 0, "id": 8344383215610537901, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 4350216168069367167, "custom_word_sizes": []},
     {"kind": "static_indexer", "pos": [-7, -8], "rot": 0, "id": 3378931523685643291, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 5, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "static_indexer", "pos": [-7, -21], "rot": 0, "id": 5382723402582009267, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 5, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "static_indexer", "pos": [-7, -21], "rot": 0, "id": 5382723402582009267, "label": "", "custom_string": "0", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 5, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "cc_output", "pos": [47, 2], "rot": 0, "id": 5853945699931925623, "label": "MODULO out", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -4, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 4, "comment": "", "start": [43, -38], "segments": [[4, 1]]},
@@ -249,6 +250,7 @@
     {"color": 6, "comment": "", "start": [40, 12], "segments": [[4, 52]]},
     {"color": 7, "comment": "", "start": [-4, -50], "segments": [[4, 5]]},
     {"color": 6, "comment": "", "start": [-5, -8], "segments": [[0, 5]]},
-    {"color": 6, "comment": "", "start": [-5, -21], "segments": [[0, 4]]}
+    {"color": 6, "comment": "", "start": [-5, -21], "segments": [[0, 4]]},
+    {"color": 2, "comment": "", "start": [42, 2], "segments": [[0, 2]]}
   ]
 }
