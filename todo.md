@@ -6,7 +6,7 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-17)
+### Status (2026-12-19)
 
 **`V0` is a working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
 and no known bugs are open. Done since 2026-12-12:
@@ -17,13 +17,15 @@ and no known bugs are open. Done since 2026-12-12:
   ECALL/EBREAK halt, and programs load through the assembler (`V0/spec.isa`, RV32IMA).
 - Jumps: backward branches and jumps fixed.
 - A extension: all 9 AMOs, and LR/SC through the new `reservation unit`.
+- Halt on faults (§8a), mostly done (2026-12-19): an all-zero instruction or a misaligned jump target sets a sticky
+  `ERROR` bit and halts, and the halted instruction's register and memory writes are blocked.
 
-Not handled yet: illegal instructions mostly halt but some don't, misaligned accesses and jumps go through, and
-there are no CSRs, traps, timer or I/O (§8).
+Not handled yet: misaligned loads and stores go through, illegal instructions other than all zeros mostly halt but
+some don't, and there are no CSRs, traps, timer or I/O (§8). The halt logic hasn't been simulated yet.
 
 ### What's next (in order)
 
-1. **Halt on faults (§8a).** Traps reuse its signals.
+1. **Finish halt on faults (§8a):** misaligned loads and stores, then simulate and test. Traps reuse its signals.
 2. CSR unit and CSR instructions (§8b)
 3. Traps and MRET (§8c)
 4. Memory map and address decoder (§8d)
@@ -41,11 +43,11 @@ Alongside that: the in-game tests in Part 2.
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Debug view: 32 memory probes, not output pins (`0c8277d`). |
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855**, mostly from the divider. |
 | JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). In-game tests are in §13. |
-| PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC; Halt drives it. |
+| PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC. In `V0` it's driven by Halt OR `ERROR` (§8a). |
 | Datapath | ALU result, Memory output, PC+4, IMM (LUI), SC_FAIL, WB sel (3) | (unlabeled) | The writeback mux. WB sel: 0 = ALU, 1 = memory, 2 = PC+4, 3 = immediate, 4 = SC result. |
 | reservation unit | isSC, isLR, RS1 | SC_FAIL | Stores the LR address and a valid bit. `SC_FAIL` goes to rd and blocks the store. Any SC clears the reservation. No description. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
-| Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7 | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
+| Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7, REG/MEM HOLD | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. `REG/MEM HOLD` = 1 forces RegWrite and MemWrite to 0 (`68f6e29`). Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
 | Memory Unit | Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | Drives the load and store ports of the RAM in `V0` (byte-addressed, little-endian). 8/16/32-bit load and store ports chosen from `funct3` (byte/half/word), so SB/SH need no read-modify-write. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`). Muxes pick sign or zero extension, then one switch per size drives `Output`, so only one source is on the wire. RAM-side pins are labeled (`L_8_ENBL`, `S_32_VAL`, …). Loads and stores simulate correctly; in-game tests are in §14a. No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
 
@@ -65,7 +67,7 @@ memory writes and Halt.
   signed numbers is correct.
 - After reset the PC and all registers are 0.
 - Memory Unit: `Enable` = 0 turns off every port and outputs 0. `Write` and `funct3` pick the right port.
-- Halt: see §8a for the cases that don't halt yet.
+- Halt: as of `1486154`, before the §8a fault logic. Run it again (§8a).
 
 The simulation can't show how the **game** treats width mismatches, z-states and out-of-range RAM addresses, so the
 in-game tests in Part 2 still matter. Warnings to check in game, in components `V0` uses:
@@ -118,40 +120,54 @@ The A extension unit only does the math. The atomic behavior is built in `V0` an
 ## 8a. Halt on faults
 
 Decided 2026-12-17: illegal opcodes, misaligned loads/stores/atomics and misaligned jump targets all halt. The PC
-stays on the faulting instruction, and that instruction writes nothing. Design only, not simulated yet.
+stays on the faulting instruction, and that instruction writes nothing.
 
-What `V0` does today (simulated 2026-12-17):
+**Built (2026-12-19, `a0ed581`, `52e7223`, `68f6e29`), all in `V0` except the write blocking:**
+
+- **Blank instruction:** `Instruction == 0` ("Instruct blank"). Running off the end of a program into zeroed RAM
+  now halts.
+- **Misaligned jump target:** `BAD_PC = Override AND (New_PC[1:0] ≠ 0)`.
+- **`ERROR`:** both faults feed a `register_bit` labeled `ERROR`, so a fault stays latched. The Control unit's
+  Halt (now labeled `ECALL/HALT`) and `ERROR` go through an `or_3_bit` into the PC's `HOLD`.
+- **Write blocking:** HOLD drives the Control unit's new `REG/MEM HOLD` input, which ANDs `NOT HOLD` into
+  RegWrite and MemWrite.
+
+What `V0` did on 2026-12-17, before these commits (the first, fourth and fifth rows should now halt):
 
 | Case | Result |
 |---|---|
 | Any SYSTEM instruction (ECALL, EBREAK, CSR ops, MRET, WFI) | halts, writes nothing |
 | Unsupported opcode ending in `11`, e.g. `0xFFFFFFFF` | halts, writes nothing |
-| Valid opcode with wrong low bits, e.g. `0x00000000` | **runs** as if the low bits were `11` (`0x00000000` acts as `lb x0, 0(x0)`) |
+| `0x00000000` | ran as `lb x0, 0(x0)`. **Now halts.** |
+| Other words with valid `opcode[6:2]` but low bits not `11`, e.g. `0x00100000` | **still runs** as if the low bits were `11` (here, a load) |
 | Misaligned load or store | **goes through**, across the word boundary |
-| `jalr` to address 6 | **jumps there** and writes the link register |
+| `jalr` to address 6 | jumped there and wrote the link register. **Now halts.** |
 | Branch with `funct3` = 2 | **not caught**: not taken, keeps going |
 
-- [ ] **Illegal opcodes** (in the Control unit): the `opcode class line decoder` only looks at `opcode[6:2]`, so
-      `0x00000000` looks like a LOAD. Every valid 32-bit instruction ends in `11`, so add
-      `BAD_LOW = NAND(Opcode[0], Opcode[1])` and OR it with the `Halt` decider's output.
+Still to do:
+
 - [ ] **Misaligned access** (in `V0`), with `size` = the Control unit's `Mem size` output (unused so far) and
       `Addr` = the Memory Unit's address:
       `BAD_MEM = (MemRead OR MemWrite) AND ((Addr[0] AND (size[0] OR size[1])) OR (Addr[1] AND size[1]))`.
-      Use `MemWrite` straight from the Control unit, before gating, or it makes a circular dependency.
-- [ ] **Misaligned jump target** (in `V0`): `BAD_JMP = Override AND New_PC[1]`. Bit 0 is always 0 already, and
-      branches that aren't taken don't fault.
-- [ ] **Combine** (in `V0`): `HALT_ALL = Halt OR BAD_MEM OR BAD_JMP`, into the PC's `HOLD`. Don't feed it back into
-      the Control unit (possible loop).
-- [ ] **Block the writes** (in `V0`): AND `NOT HALT_ALL` into RegWrite and into `MemWrite AND NOT SC_FAIL`.
-      Otherwise a misaligned store still writes, and a bad JAL/JALR still changes its link register.
-- [ ] Probe `Halt`, `BAD_MEM` and `BAD_JMP` separately, to tell an ECALL from a fault.
-- [ ] Tests:
+      Feed it into `ERROR` like `BAD_PC`. Use `MemWrite` from before the `REG/MEM HOLD` gating, or it makes a
+      circular dependency (HOLD → MemWrite → BAD_MEM → HOLD).
+- [ ] **Timing of `ERROR`:** check that HOLD and the write blocking act on the **faulting** instruction's own tick.
+      If they only come from the `ERROR` register's output, they're one tick late: the bad jump is taken and its
+      link register written before the CPU stops. The fault signal must also reach HOLD directly, not only through
+      the register.
+- [ ] **Illegal low bits:** only all-zero words are caught. `BAD_LOW = NAND(Instruction[0], Instruction[1])` in
+      place of the `== 0` check would catch every word whose low bits aren't `11`, including 0.
+- [ ] Probes: `ERROR` and `ECALL/HALT` are labeled. Also probe `BAD_PC` and (once built) `BAD_MEM` separately.
+- [ ] **Simulate again** with `tools/tc2verilog.py`, including the random-program comparison, and update §0 and the
+      table above.
+- [ ] Tests (simulation, then in game):
   - [ ] Running off the end of a program into zeroed RAM halts at the first zero word.
   - [ ] `lw` at address 2 and `lh` at address 1 halt, rd unchanged.
   - [ ] `sw` at address 2 halts, memory unchanged.
   - [ ] `lh` at address 2 and `lb` at address 3 still work.
-  - [ ] `jalr` to address 6 halts, link register unchanged.
+  - [ ] `jalr` to address 6 halts, link register unchanged, PC stays on the `jalr`.
   - [ ] An untaken branch with a target offset of 6 keeps going.
+  - [ ] ECALL still halts and writes nothing.
 - [ ] Later: also halt on bad `funct3` / `funct7` / `funct5` values inside a valid opcode (e.g. a branch with
       funct3 = 2).
 
@@ -383,7 +399,7 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
 
 ## 16. Documentation
 
-- [ ] Write down exactly when **Halt** fires: today's behavior is in the table in §8a, plus the faults §8a adds.
+- [ ] Write down exactly when **Halt** fires: the table and "Built" list in §8a, and what `ERROR` vs `ECALL/HALT` means.
       Once §8c is built, all of these trap instead, and only power-off (§8f) halts.
 - [ ] Write down what **Address select** means. In `V0` it drives the `Address mux`: 1 = rs1 (AMO/LR/SC),
       0 = ALU result (normal loads/stores). **Branch** is also a raw class line.
@@ -410,6 +426,5 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
 - [ ] Delete `Project components/Memory Unit/spec.isa`. It's TC's sample ISA file (mov/jmp), not part of
       this project. (`V0/spec.isa` was the same sample; it's now the RV32IM definition, so keep it.)
-- [ ] Remove `tools/__pycache__/` from git (added by accident in `008f23b`) and add it to `.gitignore`.
 - [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
       copy lives in `Project components/Control unit`, or delete it so the two don't drift apart.
