@@ -3,7 +3,7 @@
   "version": 16,
   "custom_id": 4681754194742190415,
   "unused_u32": 0,
-  "gate": 2047,
+  "gate": 2071,
   "delay": 170,
   "menu_visible": true,
   "clock_speed": 10000,
