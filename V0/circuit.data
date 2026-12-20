@@ -3,8 +3,8 @@
   "version": 16,
   "custom_id": 1651641167968103379,
   "unused_u32": 0,
-  "gate": 278532,
-  "delay": 5907,
+  "gate": 278345,
+  "delay": 5923,
   "menu_visible": true,
   "clock_speed": 100000,
   "dependencies": [280587675687891374],
@@ -57,9 +57,7 @@
     {"kind": "store_port", "pos": [-22, 2], "rot": 0, "id": 3060323159571045245, "label": "Store 8", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "custom", "pos": [-69, -1], "rot": 0, "id": 4190294559792969025, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 280587675687891374, "custom_word_sizes": []},
     {"kind": "load_port", "pos": [-22, -8], "rot": 0, "id": 2361897494795170990, "label": "INSTRUCTION", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "load_port", "pos": [-22, -6], "rot": 0, "id": 364437652433270466, "label": "AMO LOAD", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_output", "pos": [-52, 27], "rot": 1, "id": 8291552758238975130, "label": "", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -2, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_output", "pos": [-68, 27], "rot": 1, "id": 7663327493982168709, "label": "", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -4, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "load_port", "pos": [-22, -6], "rot": 0, "id": 364437652433270466, "label": "AMO LOAD", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 0, "comment": "", "start": [-37, 9], "segments": [[4, 17]]},
@@ -103,6 +101,9 @@
     {"color": 3, "comment": "", "start": [-2, -21], "segments": [[2, 20]]},
     {"color": 3, "comment": "", "start": [-79, -21], "segments": [[0, 77]]},
     {"color": 3, "comment": "", "start": [-79, -4], "segments": [[6, 17]]},
-    {"color": 3, "comment": "", "start": [-75, -4], "segments": [[4, 4]]}
+    {"color": 3, "comment": "", "start": [-75, -4], "segments": [[4, 4]]},
+    {"color": 10, "comment": "INSTRUCTION", "start": [-64, 22], "segments": [[6, 7]]},
+    {"color": 10, "comment": "ERROR", "start": [-63, 22], "segments": [[6, 7]]},
+    {"color": 10, "comment": "PC", "start": [-62, 22], "segments": [[6, 7]]}
   ]
 }
