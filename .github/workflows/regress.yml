@@ -1,0 +1,45 @@
+name: regress
+
+# Run tools/regress.py: export V0, simulate it in Icarus Verilog and compare it tick by tick
+# with the Python RV32IMA reference model. See tools/README.md.
+#
+# No game install is needed: the exporter reads the JSON that git stores for each circuit.data.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  regress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Icarus Verilog
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq iverilog
+
+      - name: Normal suite
+        run: python3 tools/regress.py --suite normal -n 300
+
+      - name: Fault suite
+        if: success() || failure()
+        run: python3 tools/regress.py --suite fault -n 100 --kinds mem,jump,illegal,system
+
+      # Words whose low bits aren't 11 only halt once BAD_LOW is built (todo.md section 8a).
+      # Until then this step is expected to fail and doesn't fail the run.
+      # TODO: remove continue-on-error after BAD_LOW, and fold "word" into the step above.
+      - name: Fault suite, bad words (waiting on BAD_LOW)
+        if: success() || failure()
+        continue-on-error: true
+        run: python3 tools/regress.py --suite fault -n 100 --kinds word
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: regress-failures
+          path: build/regress/
+          if-no-files-found: ignore

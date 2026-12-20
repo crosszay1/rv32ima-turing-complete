@@ -91,7 +91,7 @@ at the end. Programs are random but seeded, so the same command always runs the 
   and `word` (but not for `illegal` and `system`).
 
 A failure prints the first mismatching tick and writes the program listing, image and a
-side-by-side trace to `build/regress/failures/<suite>-<seed>/`. Exit code 1 on any failure.
+side-by-side trace to `build/regress/failures/<suite>[-<kind>]-<seed>/`. Exit code 1 on any failure.
 
 The model in `regress.py` is the spec: when V0's intended behaviour changes (CSRs, traps,
 memory map), change the model and the design constants at the top of the file with it.

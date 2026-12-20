@@ -30,7 +30,7 @@ The model encodes the behaviour V0 is meant to have (todo.md section 8a). When t
 changes (CSRs, traps, memory map), change the model here in the same commit.
 
 On a failure the program listing, image and a side-by-side trace go to
-build/regress/failures/<suite>-<seed>/, and the exit code is 1.
+build/regress/failures/<suite>[-<kind>]-<seed>/, and the exit code is 1.
 """
 
 import argparse
@@ -1177,8 +1177,12 @@ def compare(prog, out):
     return res
 
 
+def failure_name(suite, kind, seed):
+    return f"{suite}-{kind}-{seed}" if kind else f"{suite}-{seed}"
+
+
 def save_failure(prog, res):
-    d = BUILD / "failures" / f"{prog.suite}-{prog.seed}"
+    d = BUILD / "failures" / failure_name(prog.suite, prog.kind, prog.seed)
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "program.lst", "w") as f:
         for i, w in enumerate(prog.words):
@@ -1242,7 +1246,8 @@ def main():
             jobs.append((suite, s, kind))
 
     sim = prepare(args)
-    shutil.rmtree(BUILD / "failures", ignore_errors=True)
+    for suite, s, kind in jobs:                # stale reports from earlier runs of these programs
+        shutil.rmtree(BUILD / "failures" / failure_name(suite, kind, s), ignore_errors=True)
     print(f"Running {len(jobs)} programs (seed {seed0 if args.program is None else args.program}, "
           f"{args.jobs} jobs)...")
     t0 = time.time()
