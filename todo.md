@@ -151,10 +151,11 @@ Still to do:
       `BAD_MEM = (MemRead OR MemWrite) AND ((Addr[0] AND (size[0] OR size[1])) OR (Addr[1] AND size[1]))`.
       Feed it into `ERROR` like `BAD_PC`. Use `MemWrite` from before the `REG/MEM HOLD` gating, or it makes a
       circular dependency (HOLD → MemWrite → BAD_MEM → HOLD).
-- [ ] **Timing of `ERROR`:** check that HOLD and the write blocking act on the **faulting** instruction's own tick.
-      If they only come from the `ERROR` register's output, they're one tick late: the bad jump is taken and its
-      link register written before the CPU stops. The fault signal must also reach HOLD directly, not only through
-      the register.
+- [x] **Timing of `ERROR`** (checked 2026-12-19 in simulation): HOLD = `fault OR ERROR reg OR Halt`, so the
+      combinational fault reaches HOLD on the faulting instruction's own tick. `jalr` to 6, `jal` +6 and a blank
+      word all halt with the PC on the faulting instruction and RegWrite = 0. An untaken `beq` with offset 6 runs
+      on. HOLD overrides `Ovrw Trigger` in the PC. Caveat for §8c: `IsLr`/`IsSc` aren't gated by HOLD, so a
+      faulting LR/SC would still change the reservation.
 - [ ] **Illegal low bits:** only all-zero words are caught. `BAD_LOW = NAND(Instruction[0], Instruction[1])` in
       place of the `== 0` check would catch every word whose low bits aren't `11`, including 0.
 - [ ] Probes: `ERROR` and `ECALL/HALT` are labeled. Also probe `BAD_PC` and (once built) `BAD_MEM` separately.
