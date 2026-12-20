@@ -27,15 +27,7 @@ jobs:
 
       - name: Fault suite
         if: success() || failure()
-        run: python3 tools/regress.py --suite fault -n 100 --kinds mem,jump,illegal,system
-
-      # Words whose low bits aren't 11 only halt once BAD_LOW is built (todo.md section 8a).
-      # Until then this step is expected to fail and doesn't fail the run.
-      # TODO: remove continue-on-error after BAD_LOW, and fold "word" into the step above.
-      - name: Fault suite, bad words (waiting on BAD_LOW)
-        if: success() || failure()
-        continue-on-error: true
-        run: python3 tools/regress.py --suite fault -n 100 --kinds word
+        run: python3 tools/regress.py --suite fault -n 100
 
       - uses: actions/upload-artifact@v4
         if: failure()
