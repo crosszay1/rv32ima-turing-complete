@@ -146,11 +146,13 @@ What `V0` did on 2026-12-17, before these commits (the first, fourth and fifth r
 
 Still to do:
 
-- [ ] **Misaligned access** (in `V0`), with `size` = the Control unit's `Mem size` output (unused so far) and
-      `Addr` = the Memory Unit's address:
-      `BAD_MEM = (MemRead OR MemWrite) AND ((Addr[0] AND (size[0] OR size[1])) OR (Addr[1] AND size[1]))`.
-      Feed it into `ERROR` like `BAD_PC`. Use `MemWrite` from before the `REG/MEM HOLD` gating, or it makes a
-      circular dependency (HOLD → MemWrite → BAD_MEM → HOLD).
+- [x] **Misaligned access** (built 2026-12-19, in `CPU core`):
+      `BAD_MEM = MEMORY ACCESS AND ((Addr[0] AND (size[0] OR size[1])) OR (Addr[1] AND size[1]))`, with
+      `size` = the Control unit's `Mem size` and `Addr` = the Address-mux output. `MEMORY ACCESS` is a new Control
+      unit output: `MemRead OR` MemWrite from before the `REG/MEM HOLD` gating, so there's no loop. `BAD_MEM` is
+      the third input of the fault `or_3_bit`. Simulated: `lw`/`sw`/`lh` misaligned, and LR/SC/AMO at 2, all halt
+      with no register or memory write. `lh` at 2, `lb` at 3, an aligned `sw`, and an `add` with an odd result
+      all run. The load port still reads on the halted tick (harmless now, but matters for MMIO reads in §8d/§8f).
 - [x] **Timing of `ERROR`** (checked 2026-12-19 in simulation): HOLD = `fault OR ERROR reg OR Halt`, so the
       combinational fault reaches HOLD on the faulting instruction's own tick. `jalr` to 6, `jal` +6 and a blank
       word all halt with the PC on the faulting instruction and RegWrite = 0. An untaken `beq` with offset 6 runs
