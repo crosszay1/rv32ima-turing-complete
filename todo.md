@@ -20,8 +20,8 @@ and no known bugs are open. Done since 2026-12-12:
 - Halt on faults (§8a), mostly done (2026-12-19): an all-zero instruction or a misaligned jump target sets a sticky
   `ERROR` bit and halts, and the halted instruction's register and memory writes are blocked.
 
-Not handled yet: misaligned loads and stores go through, illegal instructions other than all zeros mostly halt but
-some don't, and there are no CSRs, traps, timer or I/O (§8). The halt logic hasn't been simulated yet.
+Not handled yet: words whose low bits aren't `11` (other than all zeros) still run, and there are no CSRs, traps,
+timer or I/O (§8). The halt logic is simulated by `tools/regress.py` (§0).
 
 ### What's next (in order)
 
@@ -53,7 +53,25 @@ Alongside that: the in-game tests in Part 2.
 
 ---
 
-## 0. Simulation results (2026-12-17, commit `1486154`)
+## 0. Simulation results
+
+### 2026-12-19, commit `119fd98`: `tools/regress.py`
+
+The random-program checker is now in the repo: `python3 tools/regress.py` exports `V0`, runs it in Icarus Verilog
+and compares it tick by tick with a Python RV32IMA model (PC, instruction, register write, memory writes, HOLD,
+ERROR, then all registers and the data region of RAM). See [`tools/README.md`](tools/README.md).
+
+- **Normal suite: 300 programs, 205,826 ticks, no mismatches.** Same coverage as below, plus taken backward
+  branches of every type and untaken branches with a misaligned target.
+- **Fault suite (100 programs):** misaligned LH/LW/SH/SW/LR/SC/AMO (`BAD_MEM`), misaligned branch/JAL/JALR targets
+  (`BAD_PC`), unknown opcodes and SYSTEM instructions all halt on the right instruction with nothing written, and
+  ERROR is right. **`word` fails as expected:** words whose low bits aren't `11` (e.g. `0x00100000`,
+  `0x00000012`) run, and ones with an unknown opcode (e.g. `0xFFFFFFFC`) halt without ERROR. Only `0` is caught.
+  Fixed by `BAD_LOW` (§8a).
+- Checked that the harness catches bugs: dropping `BAD_MEM` or `BAD_PC`, ignoring HOLD in the PC, making every
+  SC succeed, a wrong byte in V0's 16-bit store wiring, and SRA computed as SRL each fail.
+
+### 2026-12-17, commit `1486154`
 
 Exported with `tools/tc2verilog.py` (1 MB RAM) and run in Icarus Verilog: 79 modules, 0 errors, 115 warnings. `V0`
 was compared, tick by tick, with a separate RV32IMA model written in Python: PC, instruction, register writes,
@@ -132,7 +150,7 @@ stays on the faulting instruction, and that instruction writes nothing.
 - **Write blocking:** HOLD drives the Control unit's new `REG/MEM HOLD` input, which ANDs `NOT HOLD` into
   RegWrite and MemWrite.
 
-What `V0` did on 2026-12-17, before these commits (the first, fourth and fifth rows should now halt):
+What `V0` did on 2026-12-17, before these commits (rows marked **Now halts** are fixed, checked by `tools/regress.py`):
 
 | Case | Result |
 |---|---|
@@ -140,7 +158,7 @@ What `V0` did on 2026-12-17, before these commits (the first, fourth and fifth r
 | Unsupported opcode ending in `11`, e.g. `0xFFFFFFFF` | halts, writes nothing |
 | `0x00000000` | ran as `lb x0, 0(x0)`. **Now halts.** |
 | Other words with valid `opcode[6:2]` but low bits not `11`, e.g. `0x00100000` | **still runs** as if the low bits were `11` (here, a load) |
-| Misaligned load or store | **goes through**, across the word boundary |
+| Misaligned load or store | went through, across the word boundary. **Now halts** (`BAD_MEM`). |
 | `jalr` to address 6 | jumped there and wrote the link register. **Now halts.** |
 | Branch with `funct3` = 2 | **not caught**: not taken, keeps going |
 
@@ -161,8 +179,8 @@ Still to do:
 - [ ] **Illegal low bits:** only all-zero words are caught. `BAD_LOW = NAND(Instruction[0], Instruction[1])` in
       place of the `== 0` check would catch every word whose low bits aren't `11`, including 0.
 - [ ] Probes: `ERROR` and `ECALL/HALT` are labeled. Also probe `BAD_PC` and (once built) `BAD_MEM` separately.
-- [ ] **Simulate again** with `tools/tc2verilog.py`, including the random-program comparison, and update §0 and the
-      table above.
+- [x] **Simulate again** (2026-12-19, §0): `python3 tools/regress.py`. Run it again after `BAD_LOW`; the
+      `fault/word` suite should then pass.
 - [ ] Tests (simulation, then in game):
   - [ ] Running off the end of a program into zeroed RAM halts at the first zero word.
   - [ ] `lw` at address 2 and `lh` at address 1 halt, rd unchanged.
