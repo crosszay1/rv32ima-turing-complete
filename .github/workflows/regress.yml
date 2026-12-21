@@ -1,6 +1,6 @@
 name: regress
 
-# Run tools/regress.py: export V0, simulate it in Icarus Verilog and compare it tick by tick
+# Run tools/regress.py: export CPU+Board, simulate it in Icarus Verilog and compare it tick by tick
 # with the Python RV32IMA reference model. See tools/README.md.
 #
 # No game install is needed: the exporter reads the JSON that git stores for each circuit.data.

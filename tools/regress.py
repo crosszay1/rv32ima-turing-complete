@@ -52,7 +52,8 @@ BUILD = ROOT / "build" / "regress"
 # Design constants. Change these when the design changes (e.g. section 8d/8g memory map).
 # ---------------------------------------------------------------------------------------
 
-TOP = "V0"                       # schematic exported as the top module
+TOP = "CPU+Board"                # schematic exported as the top module (folder name)
+TOP_MODULE = "CPU_Board"         # its Verilog module name
 CORE_MODULE = "CPU_core"         # the core inside TOP (holds everything but the RAM)
 REGFILE_MODULE = "register_unit"
 PC_MODULE = "PC_register_and_counter"
@@ -983,7 +984,7 @@ def instance_of(body, module, where):
 
 
 def build_testbench(vsrc):
-    top = module_body(vsrc, TOP)
+    top = module_body(vsrc, TOP_MODULE)
     rams = re.findall(r"reg \[31:0\] (\w+) \[0:", top)
     if len(rams) != 1:
         raise SystemExit(f"regress: expected one RAM in {TOP}, found {rams}")
@@ -1002,7 +1003,7 @@ def build_testbench(vsrc):
     core_p = f"dut.{core_i}"
     rf_p = f"{core_p}.{rf_i}"
     return TB_TEMPLATE.format(
-        top=TOP, ram=rams[0], ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
+        top=TOP_MODULE, ram=rams[0], ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
         pcu=f"{core_p}.{pc_i}", reg_fmt=" %h" * 31,
         reg_args=", ".join(f"{rf_p}.{regs[k]}" for k in range(1, 32)))
 

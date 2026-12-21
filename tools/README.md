@@ -79,7 +79,7 @@ with Icarus Verilog and uploads it as the `verilog` artifact of each run.
     python3 tools/regress.py --suite fault         # only the halt-on-fault cases
     python3 tools/regress.py --suite normal --program 42   # rerun one failing program
 
-Exports `V0`, simulates it in Icarus Verilog (`brew install icarus-verilog`) and compares
+Exports `CPU+Board` (the old `V0`), simulates it in Icarus Verilog (`brew install icarus-verilog`) and compares
 it tick by tick with a Python RV32IMA reference model: PC, instruction, register write,
 memory writes, HOLD and ERROR on every tick, then all registers and the data region of RAM
 at the end. Programs are random but seeded, so the same command always runs the same tests.
@@ -87,11 +87,11 @@ at the end. Programs are random but seeded, so the same command always runs the 
 * **normal**: random programs covering every RV32IMA instruction, edge-case operands,
   loops, calls, odd JALR targets, LR/SC success and failure. Each ends with ECALL.
 * **fault**: random code, then one faulting instruction (`--kinds mem,jump,word,illegal,system`).
-  V0 must halt on exactly that instruction, write nothing, and set ERROR for `mem`, `jump`
+  CPU+Board must halt on exactly that instruction, write nothing, and set ERROR for `mem`, `jump`
   and `word` (but not for `illegal` and `system`).
 
 A failure prints the first mismatching tick and writes the program listing, image and a
 side-by-side trace to `build/regress/failures/<suite>[-<kind>]-<seed>/`. Exit code 1 on any failure.
 
-The model in `regress.py` is the spec: when V0's intended behaviour changes (CSRs, traps,
+The model in `regress.py` is the spec: when CPU+Board's intended behaviour changes (CSRs, traps,
 memory map), change the model and the design constants at the top of the file with it.
