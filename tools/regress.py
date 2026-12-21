@@ -1,33 +1,47 @@
 #!/usr/bin/env python3
-"""regress.py - random-program regression test for the V0 RV32IMA CPU.
+"""regress.py - random-program regression test for the CPU+Board RV32IMA CPU.
 
-Exports V0 to Verilog with tc2verilog.py, simulates it in Icarus Verilog, and compares
-it tick by tick with a Python RV32IMA reference model. Every tick checks the PC, the
-fetched instruction, the register write, the memory writes, HOLD and ERROR. At the end of
-each program it also checks all 31 registers and the data region of RAM.
+Exports CPU+Board to Verilog with tc2verilog.py, simulates it in Icarus Verilog, and
+compares it tick by tick with a Python RV32IMA reference model. Every tick checks the PC,
+the fetched instruction, the register write, the writes into the RAM, HOLD and ERROR. At
+the end of each program it also checks all 31 registers and the data region of RAM.
 
-    python3 tools/regress.py                    # both suites (normal + fault)
+    python3 tools/regress.py                    # both suites (normal + fault), mmio map
+    python3 tools/regress.py --map flat         # the board before the memory map is wired
     python3 tools/regress.py --suite normal -n 300
     python3 tools/regress.py --suite fault --kinds mem,jump
     python3 tools/regress.py --suite normal --program 1042     # rerun one program
+
+Memory maps (--map)
+  mmio    The default: the memory map of todo.md section 8d. The PC resets to 0x80000000,
+          RAM is at 0x80000000 and up (bit 31 set), I/O is 0x10000000-0x11FFFFFF, and a
+          load, store or atomic anywhere else halts with ERROR (BAD_ADDR). I/O loads read 0
+          and I/O stores don't touch RAM (no devices are built yet).
+  flat    The board before the map is wired: the PC resets to 0, every address goes to RAM
+          (cut down to the RAM size), no address faults. The I/O block and the addr kind
+          are left out.
 
 Suites
   normal  Random programs that use every RV32IMA instruction: ALU and M ops with edge-case
           operands, loads/stores at every aligned offset, AMOs, LR/SC success and failure,
           forward branches, counted loops (backward branches), forward and backward JAL/JALR,
           calls and returns, odd JALR targets, FENCE, and untaken branches whose target
-          is misaligned. Each program ends with ECALL, which must halt the CPU.
-  fault   Each program runs some random code, then one faulting instruction. V0 must halt
-          on exactly that instruction (HOLD = 1, PC frozen) with no register or memory
+          is misaligned. With --map mmio, also loads, stores, LR/SC and AMOs at unused I/O
+          addresses (read 0, write nothing). Each program ends with ECALL, which must halt
+          the CPU.
+  fault   Each program runs some random code, then one faulting instruction. The CPU must
+          halt on exactly that instruction (HOLD = 1, PC frozen) with no register or memory
           write, and ERROR must match. Kinds:
             mem      misaligned LH/LHU/LW/SH/SW/LR/SC/AMO            -> ERROR
+            addr     aligned load/store/LR/SC/AMO to an unmapped      -> ERROR
+                     address (mmio only)
             jump     misaligned target of a taken branch, JAL, JALR  -> ERROR
             word     instruction whose low bits aren't 11 (0, 8, ...) -> ERROR
             illegal  unknown opcode with low bits 11 (0xFFFFFFFF...) -> halt, no ERROR
             system   ECALL, EBREAK, CSR*, MRET, WFI                  -> halt, no ERROR
 
-The model encodes the behaviour V0 is meant to have (todo.md section 8a). When the design
-changes (CSRs, traps, memory map), change the model here in the same commit.
+The model encodes the behaviour the CPU is meant to have (todo.md sections 8a and 8d).
+When the design changes (CSRs, traps, devices), change the model here in the same commit.
 
 On a failure the program listing, image and a side-by-side trace go to
 build/regress/failures/<suite>[-<kind>]-<seed>/, and the exit code is 1.
@@ -49,7 +63,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "regress"
 
 # ---------------------------------------------------------------------------------------
-# Design constants. Change these when the design changes (e.g. section 8d/8g memory map).
+# Design constants. Change these when the design changes (e.g. new devices in sections 8e/8f).
 # ---------------------------------------------------------------------------------------
 
 TOP = "CPU+Board"                # schematic exported as the top module (folder name)
@@ -59,11 +73,51 @@ REGFILE_MODULE = "register_unit"
 PC_MODULE = "PC_register_and_counter"
 
 RAM_SIZE = 1 << 16               # export size (--ram-size); the export wraps addresses
-RESET_PC = 0x0000
-PROG_LIMIT = 0x7000              # program must end below this
-DATA_BASE = 0x8000               # loads, stores and AMOs stay in [DATA_BASE, DATA_BASE+DATA_SIZE)
 DATA_SIZE = 0x1000
 MAX_TICKS = 20000                # safety cap per program
+
+# Address layout, per memory map (--map). The program image goes into the RAM at offset
+# addr - RAM_BASE; RAM_BASE's low bits are 0, so that's also what the export's own
+# truncation of the address to the RAM size gives.
+MAPS = {
+    # Section 8d: RAM at 0x80000000 and up, I/O at 0x10000000-0x11FFFFFF, the rest faults.
+    "mmio": dict(RAM_BASE=0x80000000, RESET_PC=0x80000000, PROG_LIMIT=0x80007000,
+                 DATA_BASE=0x80008000),
+    # Before the map is wired: everything is RAM, the PC resets to 0.
+    "flat": dict(RAM_BASE=0x00000000, RESET_PC=0x00000000, PROG_LIMIT=0x00007000,
+                 DATA_BASE=0x00008000),
+}
+MAP = "mmio"
+RAM_BASE = RESET_PC = PROG_LIMIT = DATA_BASE = 0   # set by use_map() below
+# PROG_LIMIT: the program must end below this.
+# DATA_BASE: loads, stores and AMOs stay in [DATA_BASE, DATA_BASE+DATA_SIZE), apart from
+# the I/O block and the addr fault kind.
+
+IO_LO, IO_HI = 0x10000000, 0x11FFFFFF        # I/O region (mmio map)
+# I/O addresses that stay unused once the devices of 8e/8f exist: not the UART
+# (0x10000000-0x100000FF), TIMER (0x1100xxxx) or POWER (0x1110xxxx). Each range leaves 16
+# bytes of room at the top for the I/O block's offsets.
+IO_UNUSED = [(0x10000100, 0x10FFFFF0), (0x11010000, 0x110FFFF0), (0x11110000, 0x11FFFFF0)]
+
+
+def use_map(name):
+    global MAP, RAM_BASE, RESET_PC, PROG_LIMIT, DATA_BASE
+    MAP = name
+    m = MAPS[name]
+    RAM_BASE, RESET_PC, PROG_LIMIT, DATA_BASE = (m["RAM_BASE"], m["RESET_PC"],
+                                                  m["PROG_LIMIT"], m["DATA_BASE"])
+
+
+use_map(MAP)
+
+
+def region(addr):
+    """Where a load/store/atomic address goes: 'ram', 'io' or 'bad' (BAD_ADDR)."""
+    if MAP == "flat" or addr & 0x80000000:
+        return "ram"
+    if IO_LO <= addr <= IO_HI:
+        return "io"
+    return "bad"
 
 # Section 6: ordinary stores do not clear an LR reservation, only SC (or a new LR) does.
 STORE_CLEARS_RESERVATION = False
@@ -224,34 +278,48 @@ def disasm(w, pc=None):
 # ---------------------------------------------------------------------------------------
 
 class ModelError(Exception):
-    """The generator produced an encoding whose behaviour V0 doesn't define yet."""
+    """The generator produced an encoding whose behaviour the CPU doesn't define yet."""
 
 
 class Tick:
-    __slots__ = ("pc", "instr", "wreg", "stores", "halt", "why")
+    __slots__ = ("pc", "instr", "wreg", "stores", "halt", "why", "access")
 
     def __init__(self, pc, instr):
         self.pc, self.instr = pc, instr
         self.wreg = None          # (rd, value) for a write to x1..x31, else None
-        self.stores = {}          # byte address -> byte
+        self.stores = {}          # RAM offset -> byte, for the bytes written into the RAM
+        self.access = None        # (address, region) of a load/store/atomic, else None
         self.halt = None          # None, "halt" (HOLD only) or "error" (HOLD and ERROR)
         self.why = ""
 
 
 class Model:
-    """RV32IMA as V0 implements it: single cycle, one instruction per tick, faults halt."""
+    """RV32IMA as the CPU implements it: single cycle, one instruction per tick, faults halt.
 
-    def __init__(self, image, ram_size=RAM_SIZE, reset_pc=RESET_PC):
+    The memory map (section 8d, --map mmio): RAM is at RAM_BASE and up, wrapped to the RAM
+    size like the export does. An access to neither RAM nor I/O is BAD_ADDR: it halts with
+    ERROR and writes nothing, the same as a misaligned access (BAD_MEM), so an access that
+    is both needs no priority. Until the devices exist (8e/8f), every I/O load reads 0 and
+    every I/O store is dropped. LR/SC/AMO at I/O work the same way: the load half reads 0
+    and the store half is dropped, but the reservation still works on the address (the
+    reservation unit doesn't look at the address decoder), so an LR at I/O sets it and an
+    SC at I/O still clears it and returns 0 or 1 as usual. Instruction fetch isn't checked
+    against the map yet; the generator never runs code outside RAM."""
+
+    def __init__(self, image, ram_size=RAM_SIZE, reset_pc=None):
         self.mem = bytearray(ram_size)
-        self.mem[:len(image)] = image
+        self.mem[:len(image)] = image      # image starts at RAM offset 0 (address RAM_BASE)
         self.amask = ram_size - 1
         self.x = [0] * 32
-        self.pc = reset_pc
+        self.pc = RESET_PC if reset_pc is None else reset_pc
         self.res_valid = False
         self.res_addr = 0
 
+    def off(self, a):
+        return (a - RAM_BASE) & self.amask
+
     def load(self, a, n):
-        return sum(self.mem[(a + i) & self.amask] << (8 * i) for i in range(n))
+        return sum(self.mem[self.off(a + i)] << (8 * i) for i in range(n))
 
     def step(self):
         pc = self.pc
@@ -325,17 +393,23 @@ class Model:
                 raise ModelError(f"load with funct3={f3}")
             addr = (a + imm_i(w)) & MASK
             size = SIZE_OF_F3[f3 & 3]
+            t.access = (addr, region(addr))
             if addr % size:
                 return halt("error", f"misaligned load at 0x{addr:x}")
-            v = self.load(addr, size)
+            if t.access[1] == "bad":
+                return halt("error", f"load from unmapped address 0x{addr:x}")
+            v = self.load(addr, size) if t.access[1] == "ram" else 0
             val = v if f3 & 4 else sx(v, 8 * size) & MASK
         elif op == OP_STORE:
             if f3 not in STORES.values():
                 raise ModelError(f"store with funct3={f3}")
             addr = (a + imm_s(w)) & MASK
             size = SIZE_OF_F3[f3]
+            t.access = (addr, region(addr))
             if addr % size:
                 return halt("error", f"misaligned store at 0x{addr:x}")
+            if t.access[1] == "bad":
+                return halt("error", f"store to unmapped address 0x{addr:x}")
             stores = {(addr + i) & MASK: (b >> (8 * i)) & 0xFF for i in range(size)}
             if STORE_CLEARS_RESERVATION and addr == self.res_addr:
                 self.res_valid = False
@@ -345,12 +419,16 @@ class Model:
                 raise ModelError(f"AMO with funct3={f3} funct5={f5:#x}")
             name = AMO_NAMES[f5]
             addr = a
+            t.access = (addr, region(addr))
             if addr % 4:
                 return halt("error", f"misaligned {name} at 0x{addr:x}")
+            if t.access[1] == "bad":
+                return halt("error", f"{name} at unmapped address 0x{addr:x}")
+            io = t.access[1] == "io"
             if name == "lr.w":
                 if rs2 != 0:
                     raise ModelError("lr.w with rs2 != 0")
-                val = self.load(addr, 4)
+                val = 0 if io else self.load(addr, 4)
                 self.res_valid, self.res_addr = True, addr
             elif name == "sc.w":
                 ok = self.res_valid and self.res_addr == addr
@@ -359,7 +437,7 @@ class Model:
                 if ok:
                     stores = {(addr + i) & MASK: (b >> (8 * i)) & 0xFF for i in range(4)}
             else:
-                old = self.load(addr, 4)
+                old = 0 if io else self.load(addr, 4)
                 new = amo_op(name, old, b)
                 val = old
                 stores = {(addr + i) & MASK: (new >> (8 * i)) & 0xFF for i in range(4)}
@@ -373,9 +451,11 @@ class Model:
         if val is not None and rd != 0:
             self.x[rd] = val & MASK
             t.wreg = (rd, val & MASK)
-        for addr, byte in stores.items():
-            self.mem[addr & self.amask] = byte
-        t.stores = stores
+        if t.access and t.access[1] == "io":
+            stores = {}                            # I/O stores don't reach the RAM
+        t.stores = {self.off(addr): byte for addr, byte in stores.items()}
+        for o, byte in t.stores.items():
+            self.mem[o] = byte
         self.pc = nxt
         return t
 
@@ -457,7 +537,18 @@ def branch_taken(f3, a, b):
 VALUE_POOL = [0, 1, 2, 3, 4, 5, 31, 32, 33, 0x7FF, 0x800, 0xFFF, 0x7FFF, 0x8000, 0xFFFF,
               0x10000, 0x7FFFFFFF, 0x80000000, 0x80000001, 0xFFFFFFFE, 0xFFFFFFFF,
               0xFFFFF800, 0xFFFF8000, 0x55555555, 0xAAAAAAAA, 0x0000FF80, 0x000000FF]
-FAULT_KINDS = ["mem", "jump", "word", "illegal", "system"]
+FAULT_KINDS = ["mem", "addr", "jump", "word", "illegal", "system"]
+MMIO_ONLY_KINDS = {"addr"}
+
+
+def fault_kinds():
+    """Fault kinds the current map supports (flat: the same list, in the same order, as
+    before the memory map, so seeds give the same programs)."""
+    return [k for k in FAULT_KINDS if MAP == "mmio" or k not in MMIO_ONLY_KINDS]
+
+# Unmapped addresses (not RAM, not I/O) for the addr fault kind; all word aligned.
+UNMAPPED = [0x00000000, 0x00000400, 0x0000FFFC, 0x0FFFFFFC, 0x12000000, 0x20000000,
+            0x7FFFFFFC]
 
 
 class Asm:
@@ -503,10 +594,12 @@ class Program:
         self.kind, self.fault_pc, self.fault_expect = kind, fault_pc, fault_expect
 
     def image(self):
-        img = bytearray(DATA_BASE + DATA_SIZE)
+        """The RAM contents from offset 0 (address RAM_BASE)."""
+        code, data = RESET_PC - RAM_BASE, DATA_BASE - RAM_BASE
+        img = bytearray(data + DATA_SIZE)
         for i, w in enumerate(self.words):
-            img[RESET_PC + 4 * i: RESET_PC + 4 * i + 4] = w.to_bytes(4, "little")
-        img[DATA_BASE:DATA_BASE + DATA_SIZE] = self.data
+            img[code + 4 * i: code + 4 * i + 4] = w.to_bytes(4, "little")
+        img[data:data + DATA_SIZE] = self.data
         return bytes(img)
 
 
@@ -675,6 +768,34 @@ class Gen:
             self.asm.emit(enc_amo("sc.w", self.rd(), rb, self.src()))
         self.protected.discard(rb)
 
+    def io(self):
+        """Loads, stores, LR/SC and AMOs at I/O addresses that stay unused once the UART,
+        timer and power-off exist (IO_UNUSED): loads read 0, stores change nothing. mmio
+        map only. When the devices are built (8e/8f), keep these away from them and add
+        their own tests."""
+        rng = self.rng
+        lo, hi = rng.choice(IO_UNUSED)
+        base = rng.choice([lo, hi, rng.randrange(lo, hi, 4)])
+        rb = self.rd(False)
+        self.protected.add(rb)
+        self.li(rb, base)
+        for _ in range(rng.choice([1, 1, 2, 3])):
+            r = rng.random()
+            if r < 0.4:
+                name = rng.choice(list(LOADS))
+                size = SIZE_OF_F3[LOADS[name] & 3]
+                self.asm.emit(enc_i(rng.randrange(0, 16, size), rb, LOADS[name], self.rd(),
+                                    OP_LOAD))
+            elif r < 0.8:
+                name = rng.choice(list(STORES))
+                size = SIZE_OF_F3[STORES[name]]
+                self.asm.emit(enc_s(rng.randrange(0, 16, size), self.src(), rb, STORES[name]))
+            else:
+                name = rng.choice(list(AMOS))
+                self.asm.emit(enc_amo(name, self.rd(), rb, 0 if name == "lr.w" else self.src(),
+                                      rng.getrandbits(1), rng.getrandbits(1)))
+        self.protected.discard(rb)
+
     def branch(self, depth):
         f3 = self.rng.choice(list(BRANCHES.values()))
         rs1 = self.src()
@@ -799,10 +920,12 @@ class Gen:
 
     BLOCKS = [("alu", 30), ("setreg", 6), ("mem", 18), ("amo", 6), ("lrsc", 5),
               ("branch", 10), ("loop", 5), ("jal_fwd", 3), ("backjump", 2), ("call", 3),
-              ("jalr_fwd", 3), ("negctl", 2), ("mext_edge", 2), ("fence", 1)]
+              ("jalr_fwd", 3), ("negctl", 2), ("mext_edge", 2), ("fence", 1), ("io", 3)]
+    MMIO_ONLY_BLOCKS = {"io"}
 
     def block(self, depth=0):
-        names = [n for n, _ in self.BLOCKS if not (depth >= 2 and n in ("loop", "call", "backjump"))]
+        names = [n for n, _ in self.BLOCKS if not (depth >= 2 and n in ("loop", "call", "backjump"))
+                 and not (MAP != "mmio" and n in self.MMIO_ONLY_BLOCKS)]
         weights = [w for n, w in self.BLOCKS if n in names]
         name = self.rng.choices(names, weights)[0]
         fn = getattr(self, name)
@@ -840,6 +963,30 @@ class Gen:
                         r2 = self.rd(False)
                     self.li(r2, addr & ~3)
                     asm.emit(enc_amo("lr.w", self.rd(), r2, 0))
+                self.li(rb, addr)
+                name = rng.choice(AMO_RMW) if choice == "amo" else choice
+                pc = asm.pc
+                asm.emit(enc_amo(name, self.rd(False), rb, 0 if name == "lr.w" else self.src()))
+            return pc, "error"
+        if kind == "addr":
+            assert MAP == "mmio"
+            choice = rng.choice(["lb", "lbu", "lh", "lhu", "lw", "sb", "sh", "sw",
+                                 "lr.w", "sc.w", "amo"])
+            addr = rng.choice(UNMAPPED + [rng.randrange(0, IO_LO, 4),
+                                          rng.randrange(IO_HI + 1, 0x80000000, 4)])
+            if choice in LOADS or choice in STORES:
+                if addr < 2048 and rng.random() < 0.3:      # absolute: offset from x0
+                    rb, off = 0, addr
+                else:
+                    rb, off = self.rd(False), rng.choice([0, rng.randrange(-64, 64, 4)])
+                    self.li(rb, addr - off)
+                pc = asm.pc
+                if choice in LOADS:
+                    asm.emit(enc_i(off, rb, LOADS[choice], self.rd(False), OP_LOAD))
+                else:
+                    asm.emit(enc_s(off, self.src(), rb, STORES[choice]))
+            else:
+                rb = self.rd(False)
                 self.li(rb, addr)
                 name = rng.choice(AMO_RMW) if choice == "amo" else choice
                 pc = asm.pc
@@ -930,6 +1077,8 @@ def generate(seed, suite, kind=None):
 TB_TEMPLATE = r"""`timescale 1ns/1ns
 // Generated by tools/regress.py. Prints one T line per tick (sampled just before the
 // rising edge), then the registers (R), the data region of RAM (M) and END.
+// T fields: PC, instruction, register write (enable, index, data), HOLD, ERROR, then for
+// each store port of the RAM: enable, address, and its data bytes from the lowest.
 module regress_tb;
     reg clk = 1'b0;
     reg rst = 1'b0;
@@ -948,13 +1097,10 @@ module regress_tb;
         after = -1;
         for (i = 0; i < ticks && after != 0; i = i + 1) begin
             #4;
-            $display("T %h %h %b %h %h %b %h %h %b %h %h %b %h %h %b %b",
+            $display("T %h %h %b %h %h %b %b{port_fmt}",
                 {core}.PC, {core}.Instruction,
                 {rf}.Input_enable, {rf}.In_reg_indx, {rf}.Input_data,
-                {core}.S_8_ENBL, {core}.S_8_ADDR, {core}.S_8_VAL,
-                {core}.S_16_ENBL, {core}.S_16_ADDR, {core}.S_16_VAL,
-                {core}.S_32_ENBL, {core}.S_32_ADDR, {core}.S_32_VAL,
-                {pcu}.HOLD, {core}.ERROR);
+                {pcu}.HOLD, {core}.ERROR{port_args});
             if (after > 0) after = after - 1;
             else if (after < 0 && {pcu}.HOLD === 1'b1) after = 2;
             clk = 1'b1;
@@ -983,11 +1129,45 @@ def instance_of(body, module, where):
     return found[0]
 
 
+def dut_expr(expr):
+    """A Verilog expression from TOP's body, with its nets referred to from the testbench."""
+    return re.sub(r"(?<![\w'.])([A-Za-z_]\w*)", r"dut.\1", expr.strip())
+
+
+def ram_store_ports(top, ram):
+    """The RAM's store ports, from the export's write blocks in TOP: a list of
+    (enable, address, [byte 0, byte 1, ...]) Verilog expressions. Watching the RAM itself,
+    instead of the core's pins, shows what really gets written once the address decoder
+    gates the ports (an I/O store must not write the RAM)."""
+    ports = []
+    for en, body in re.findall(r"always @\(posedge clk\)\s*if \((.+?)\) begin\n(.*?)\n\s*end",
+                               top, re.S):
+        writes = re.findall(r"%s\[\((.+?) \+ (\d+)\) >> 2\]\[.*?\] <= (.+?);" % re.escape(ram),
+                            body)
+        if not writes:
+            continue
+        addrs = {w[0] for w in writes}
+        if len(addrs) != 1 or [int(w[1]) for w in writes] != list(range(len(writes))):
+            raise SystemExit(f"regress: can't read a RAM store port in {TOP}:\n{body}")
+        ports.append((en, writes[0][0], [w[2] for w in writes]))
+    if not ports:
+        raise SystemExit(f"regress: found no store ports on the RAM in {TOP}")
+    return ports
+
+
+STORE_PORTS = []          # byte count of each RAM store port, in T-line order
+
+
 def build_testbench(vsrc):
     top = module_body(vsrc, TOP_MODULE)
     rams = re.findall(r"reg \[31:0\] (\w+) \[0:", top)
     if len(rams) != 1:
         raise SystemExit(f"regress: expected one RAM in {TOP}, found {rams}")
+    ports = ram_store_ports(top, rams[0])
+    STORE_PORTS[:] = [len(b) for _, _, b in ports]
+    port_fmt = "".join(" %b %h" + " %h" * len(b) for _, _, b in ports)
+    port_args = "".join(", " + ", ".join(dut_expr(e) for e in [en, addr] + b)
+                        for en, addr, b in ports)
     widths = re.findall(r"localparam \w*ADDR_WIDTH = (\d+);", top)
     if len(widths) != 1 or (1 << int(widths[0])) != RAM_SIZE:
         raise SystemExit(f"regress: RAM size in the export ({widths}) isn't {RAM_SIZE}")
@@ -1004,6 +1184,7 @@ def build_testbench(vsrc):
     rf_p = f"{core_p}.{rf_i}"
     return TB_TEMPLATE.format(
         top=TOP_MODULE, ram=rams[0], ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
+        port_fmt=port_fmt, port_args=port_args,
         pcu=f"{core_p}.{pc_i}", reg_fmt=" %h" * 31,
         reg_args=", ".join(f"{rf_p}.{regs[k]}" for k in range(1, 32)))
 
@@ -1054,8 +1235,9 @@ def simulate(sim, prog, tmpdir):
     with open(hexfile, "w") as f:
         for i in range(0, len(img), 4):
             f.write(f"{int.from_bytes(img[i:i + 4], 'little'):08x}\n")
+    data = DATA_BASE - RAM_BASE                # RAM offset of the data region
     p = subprocess.run(["vvp", "-n", str(sim), f"+img={hexfile}", f"+ticks={MAX_TICKS}",
-                        f"+dlo={DATA_BASE // 4}", f"+dhi={(DATA_BASE + DATA_SIZE) // 4}"],
+                        f"+dlo={data // 4}", f"+dhi={(data + DATA_SIZE) // 4}"],
                        capture_output=True, text=True)
     hexfile.unlink()
     return p.stdout
@@ -1077,17 +1259,19 @@ class DutTick:
         v = [hx(f) for f in fields]
         self.pc, self.instr = v[0], v[1]
         we, rd, data = v[2], v[3], v[4]
-        self.ok = None not in v
+        self.ok = None not in v[:7]
         self.wreg = (rd, data) if we == 1 and rd not in (0, None) else None
-        self.stores = {}
-        for en, addr, val, n in ((v[5], v[6], v[7], 1), (v[8], v[9], v[10], 2),
-                                 (v[11], v[12], v[13], 4)):
-            if en == 1 and addr is not None and val is not None:
+        self.hold, self.error = v[5], v[6]
+        self.stores = {}                       # RAM offset -> byte
+        k = 7
+        for n in STORE_PORTS:
+            en, addr, val = v[k], v[k + 1], v[k + 2:k + 2 + n]
+            k += 2 + n
+            if en == 1 and addr is not None and None not in val:
                 for i in range(n):
-                    self.stores[(addr + i) & MASK] = (val >> (8 * i)) & 0xFF
-            elif en is None:
+                    self.stores[(addr + i) & (RAM_SIZE - 1)] = val[i]
+            elif en != 0:
                 self.ok = False
-        self.hold, self.error = v[14], v[15]
         self.raw = " ".join(fields)
 
 
@@ -1096,9 +1280,10 @@ def fmt_w(w):
 
 
 def fmt_st(s):
+    """RAM writes, keyed by RAM offset (address - RAM_BASE)."""
     if not s:
         return "none"
-    return ", ".join(f"[0x{a:x}]=0x{b:02x}" for a, b in sorted(s.items()))
+    return ", ".join(f"RAM[0x{a:x}]=0x{b:02x}" for a, b in sorted(s.items()))
 
 
 def compare(prog, out):
@@ -1164,7 +1349,8 @@ def compare(prog, out):
             return res
     for j, got in enumerate(memw):
         a = DATA_BASE + 4 * j
-        exp = int.from_bytes(m.mem[a:a + 4], "little")
+        o = m.off(a)
+        exp = int.from_bytes(m.mem[o:o + 4], "little")
         if got != exp:
             res["fail"] = (f"final memory at 0x{a:x}: expected 0x{exp:08x}, got "
                            f"{'x' if got is None else hex(got)}")
@@ -1172,6 +1358,9 @@ def compare(prog, out):
     if len(memw) != DATA_SIZE // 4:
         res["fail"] = "incomplete memory dump"
         return res
+    if prog.suite == "normal" and res["halt"][1:] != ("halt", "SYSTEM instruction"):
+        res["fail"] = (f"harness bug: a normal program should only stop at its ECALL, the "
+                       f"model stopped at {res['halt']}")
     if prog.suite == "fault" and res["halt"][:2] != (prog.fault_pc, prog.fault_expect):
         res["fail"] = (f"harness bug: expected the model to stop at 0x{prog.fault_pc:x} "
                        f"({prog.fault_expect}), it stopped at {res['halt']}")
@@ -1215,24 +1404,31 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("\n\n", 1)[1])
+    ap.add_argument("--map", choices=list(MAPS), default="mmio",
+                    help="memory map to expect (default mmio; flat = the board before the "
+                         "memory map is wired)")
     ap.add_argument("--suite", choices=["normal", "fault", "all"], default="all")
     ap.add_argument("-n", type=int, default=None,
                     help="programs per suite (default: 100 normal, 100 fault)")
     ap.add_argument("--seed", default="1",
                     help="first seed; program i uses seed+i (default 1; 'random' for a new one)")
     ap.add_argument("--program", type=int, default=None, help="run only this seed")
-    ap.add_argument("--kinds", default=",".join(FAULT_KINDS),
-                    help="fault kinds to generate, comma separated (default: all)")
+    ap.add_argument("--kinds", default=None,
+                    help="fault kinds to generate, comma separated (default: all the map "
+                         "supports)")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--verilog", help="use this exported Verilog instead of exporting again")
     ap.add_argument("--max-fail", type=int, default=10, help="failures to print in detail")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
-    kinds = [k for k in args.kinds.split(",") if k]
+    use_map(args.map)
+    all_kinds = fault_kinds()
+    kinds = all_kinds if args.kinds is None else [k for k in args.kinds.split(",") if k]
     for k in kinds:
-        if k not in FAULT_KINDS:
-            ap.error(f"unknown fault kind {k!r}; choose from {', '.join(FAULT_KINDS)}")
+        if k not in all_kinds:
+            ap.error(f"unknown fault kind {k!r} for --map {MAP}; choose from "
+                     f"{', '.join(all_kinds)}")
     seed0 = random.randrange(1, 1 << 30) if args.seed == "random" else int(args.seed)
     suites = ["normal", "fault"] if args.suite == "all" else [args.suite]
 
@@ -1249,8 +1445,8 @@ def main():
     sim = prepare(args)
     for suite, s, kind in jobs:                # stale reports from earlier runs of these programs
         shutil.rmtree(BUILD / "failures" / failure_name(suite, kind, s), ignore_errors=True)
-    print(f"Running {len(jobs)} programs (seed {seed0 if args.program is None else args.program}, "
-          f"{args.jobs} jobs)...")
+    print(f"Running {len(jobs)} programs (map {MAP}, seed "
+          f"{seed0 if args.program is None else args.program}, {args.jobs} jobs)...")
     t0 = time.time()
     tmpdir = tempfile.mkdtemp(prefix="regress-")
 
@@ -1280,9 +1476,9 @@ def main():
         label = f"{prog.suite}" + (f"/{prog.kind}" if prog.kind else "")
         print(f"\nFAIL {label} seed {prog.seed}: {res['fail']}")
         print(f"    details: {d.relative_to(ROOT)}/   rerun: python3 tools/regress.py "
-              f"--suite {prog.suite} --program {prog.seed}"
-              + (f" --kinds {prog.kind}" if prog.kind and args.kinds != ",".join(FAULT_KINDS)
-                 else ""))
+              + ("--map flat " if MAP == "flat" else "")
+              + f"--suite {prog.suite} --program {prog.seed}"
+              + (f" --kinds {prog.kind}" if prog.kind and kinds != all_kinds else ""))
     if len(failures) > args.max_fail:
         print(f"\n... and {len(failures) - args.max_fail} more failures")
 

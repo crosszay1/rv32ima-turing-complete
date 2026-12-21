@@ -75,23 +75,41 @@ with Icarus Verilog and uploads it as the `verilog` artifact of each run.
 ## Regression test
 
     python3 tools/regress.py                       # both suites, 100 programs each (~15 s)
+    python3 tools/regress.py --map flat            # the same, for the board before the memory map
     python3 tools/regress.py --suite normal -n 300 # the full random-program run
     python3 tools/regress.py --suite fault         # only the halt-on-fault cases
     python3 tools/regress.py --suite normal --program 42   # rerun one failing program
 
 Exports `CPU+Board` (the old `V0`), simulates it in Icarus Verilog (`brew install icarus-verilog`) and compares
 it tick by tick with a Python RV32IMA reference model: PC, instruction, register write,
-memory writes, HOLD and ERROR on every tick, then all registers and the data region of RAM
-at the end. Programs are random but seeded, so the same command always runs the same tests.
+writes into the RAM, HOLD and ERROR on every tick, then all registers and the data region of
+RAM at the end. Programs are random but seeded, so the same command always runs the same tests.
+Memory writes are read off the RAM's own store ports, not the core's pins, so a store the
+address decoder blocks shows up as no write.
+
+`--map` picks the address layout the model expects:
+
+* **mmio** (default): the memory map in `todo.md` §8d. The PC resets to `0x80000000`, code
+  starts there and data sits at `0x80008000`. Loads, stores and atomics to RAM (bit 31 set)
+  work as usual, ones to I/O (`0x10000000`–`0x11FFFFFF`) read 0 and don't touch RAM (no
+  devices yet), and ones anywhere else (`BAD_ADDR`) halt with ERROR and write nothing.
+  Fails until the map is wired on the board.
+* **flat**: the board before the map is wired. The PC resets to 0, code starts at 0, data
+  at `0x8000`, every address goes to RAM and there are no address faults. Same programs and
+  results as before `--map` existed.
 
 * **normal**: random programs covering every RV32IMA instruction, edge-case operands,
-  loops, calls, odd JALR targets, LR/SC success and failure. Each ends with ECALL.
-* **fault**: random code, then one faulting instruction (`--kinds mem,jump,word,illegal,system`).
-  CPU+Board must halt on exactly that instruction, write nothing, and set ERROR for `mem`, `jump`
-  and `word` (but not for `illegal` and `system`).
+  loops, calls, odd JALR targets, LR/SC success and failure. With `mmio`, also loads,
+  stores, LR/SC and AMOs at I/O addresses that stay unused once the UART, timer and
+  power-off exist. Each program ends with ECALL.
+* **fault**: random code, then one faulting instruction (`--kinds mem,addr,jump,word,illegal,system`;
+  `addr`, aligned accesses to unmapped addresses, is `mmio` only). CPU+Board must halt on
+  exactly that instruction, write nothing, and set ERROR for `mem`, `addr`, `jump` and `word`
+  (but not for `illegal` and `system`).
 
 A failure prints the first mismatching tick and writes the program listing, image and a
 side-by-side trace to `build/regress/failures/<suite>[-<kind>]-<seed>/`. Exit code 1 on any failure.
 
 The model in `regress.py` is the spec: when CPU+Board's intended behaviour changes (CSRs, traps,
-memory map), change the model and the design constants at the top of the file with it.
+devices), change the model and the design constants at the top of the file with it. When the
+UART, timer and power-off are built, the I/O tests must change with them.
