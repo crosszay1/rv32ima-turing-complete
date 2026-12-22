@@ -93,15 +93,6 @@
     {"color": 7, "comment": "", "start": [-50, -4], "segments": [[2, 22]]},
     {"color": 7, "comment": "", "start": [-52, -12], "segments": [[2, 30]]},
     {"color": 7, "comment": "", "start": [-53, -13], "segments": [[2, 31]]},
-    {"color": 0, "comment": "", "start": [-50, -4], "segments": [[0, 21]]},
-    {"color": 0, "comment": "", "start": [-29, -4], "segments": [[2, 4]]},
-    {"color": 0, "comment": "", "start": [-29, 0], "segments": [[2, 2]]},
-    {"color": 0, "comment": "", "start": [-29, 2], "segments": [[2, 3]]},
-    {"color": 0, "comment": "", "start": [-29, 5], "segments": [[2, 3]]},
-    {"color": 0, "comment": "", "start": [-29, 0], "segments": [[0, 5]]},
-    {"color": 0, "comment": "", "start": [-29, 2], "segments": [[0, 5]]},
-    {"color": 0, "comment": "", "start": [-29, 5], "segments": [[0, 5]]},
-    {"color": 0, "comment": "", "start": [-29, 8], "segments": [[0, 5]]},
     {"color": 0, "comment": "", "start": [-54, -11], "segments": [[0, 19]]},
     {"color": 0, "comment": "", "start": [-35, -11], "segments": [[2, 14]]},
     {"color": 0, "comment": "", "start": [-35, 3], "segments": [[2, 3]]},
@@ -143,6 +134,15 @@
     {"color": 4, "comment": "", "start": [-55, 26], "segments": [[6, 3]]},
     {"color": 4, "comment": "", "start": [-77, -11], "segments": [[0, 1]]},
     {"color": 4, "comment": "", "start": [-77, 26], "segments": [[6, 37]]},
-    {"color": 4, "comment": "", "start": [-77, 26], "segments": [[0, 22]]}
+    {"color": 4, "comment": "", "start": [-77, 26], "segments": [[0, 22]]},
+    {"color": 7, "comment": "", "start": [-29, -4], "segments": [[4, 21]]},
+    {"color": 7, "comment": "", "start": [-29, 0], "segments": [[6, 4]]},
+    {"color": 7, "comment": "", "start": [-29, 0], "segments": [[0, 5]]},
+    {"color": 7, "comment": "", "start": [-29, 2], "segments": [[6, 2]]},
+    {"color": 7, "comment": "", "start": [-24, 2], "segments": [[4, 5]]},
+    {"color": 7, "comment": "", "start": [-29, 8], "segments": [[0, 5]]},
+    {"color": 7, "comment": "", "start": [-29, 5], "segments": [[2, 3]]},
+    {"color": 7, "comment": "", "start": [-24, 5], "segments": [[4, 5]]},
+    {"color": 7, "comment": "", "start": [-29, 5], "segments": [[6, 3]]}
   ]
 }
