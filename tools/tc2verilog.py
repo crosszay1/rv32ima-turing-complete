@@ -137,7 +137,7 @@ PINS = {
 }
 
 IGNORED = {"probe_memory_bit", "probe_memory_word", "probe_wire_bit", "probe_wire_word",
-           "screen", "static_value"}
+           "screen", "static_value", "push_button"}
 CLOCKED = {"register_bit", "register_word", "counter", "delay_line_bit", "delay_line_word", "ram"}
 WIDTH_ADAPTS = {"static_indexer", "load_port", "store_port"}  # pins that take any width
 PORT_IN = {"cc_input", "level_input_1_pin", "level_input_word"}
