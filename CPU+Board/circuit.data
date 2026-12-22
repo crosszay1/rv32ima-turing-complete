@@ -3,8 +3,8 @@
   "version": 16,
   "custom_id": 1651641167968103379,
   "unused_u32": 0,
-  "gate": 278456,
-  "delay": 5929,
+  "gate": 278585,
+  "delay": 5931,
   "menu_visible": true,
   "clock_speed": 100000,
   "dependencies": [280587675687891374, 408916841729668813],
@@ -62,7 +62,9 @@
     {"kind": "decoder_3", "pos": [-40, 14], "rot": 0, "id": 5508753862476278986, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "not_bit", "pos": [-33, 10], "rot": 2, "id": 6094403489801373292, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "and_bit", "pos": [-32, -14], "rot": 0, "id": 3347173133570354222, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "static_indexer", "pos": [-37, -15], "rot": 0, "id": 3430999670618533031, "label": "", "custom_string": "31", "settings": [31], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "static_indexer", "pos": [-37, -15], "rot": 0, "id": 3430999670618533031, "label": "", "custom_string": "31", "settings": [31], "buffer_size": 0, "ui_order": 0, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "mux", "pos": [13, -2], "rot": 0, "id": 9103251290598940302, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
+    {"kind": "constant", "pos": [11, -7], "rot": 1, "id": 7491659608312296911, "label": "PLACEHOLDER", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 7, "comment": "", "start": [-84, -18], "segments": [[2, 11]]},
@@ -77,11 +79,8 @@
     {"color": 10, "comment": "ERROR", "start": [-63, 22], "segments": [[6, 7]]},
     {"color": 10, "comment": "PC", "start": [-62, 22], "segments": [[6, 7]]},
     {"color": 6, "comment": "", "start": [-83, -8], "segments": [[0, 7]]},
-    {"color": 4, "comment": "", "start": [9, -19], "segments": [[2, 14]]},
-    {"color": 4, "comment": "", "start": [9, -3], "segments": [[6, 2]]},
-    {"color": 4, "comment": "", "start": [9, -1], "segments": [[6, 2]]},
-    {"color": 4, "comment": "", "start": [7, -1], "segments": [[0, 2]]},
-    {"color": 4, "comment": "", "start": [-85, -19], "segments": [[0, 94]]},
+    {"color": 4, "comment": "", "start": [7, -1], "segments": [[0, 5]]},
+    {"color": 4, "comment": "", "start": [-85, -19], "segments": [[0, 100]]},
     {"color": 4, "comment": "", "start": [-85, -10], "segments": [[0, 9]]},
     {"color": 4, "comment": "", "start": [-85, -19], "segments": [[2, 9]]},
     {"color": 3, "comment": "", "start": [-54, -8], "segments": [[0, 28]]},
@@ -149,6 +148,13 @@
     {"color": 3, "comment": "", "start": [-54, -6], "segments": [[0, 14]]},
     {"color": 3, "comment": "", "start": [-40, -6], "segments": [[0, 12]]},
     {"color": 3, "comment": "", "start": [-40, -6], "segments": [[6, 9], [0, 1]]},
-    {"color": 9, "comment": "RAM", "start": [-35, -15], "segments": [[0, 2]]}
+    {"color": 9, "comment": "RAM", "start": [-35, -15], "segments": [[0, 2]]},
+    {"color": 4, "comment": "", "start": [15, -19], "segments": [[2, 17]]},
+    {"color": 10, "comment": "", "start": [11, -2], "segments": [[0, 1]]},
+    {"color": 10, "comment": "", "start": [11, -4], "segments": [[2, 2]]},
+    {"color": 3, "comment": "", "start": [10, -3], "segments": [[0, 2]]},
+    {"color": 3, "comment": "", "start": [10, 27], "segments": [[6, 30]]},
+    {"color": 3, "comment": "", "start": [-50, 27], "segments": [[0, 60]]},
+    {"color": 3, "comment": "", "start": [-50, 23], "segments": [[2, 4]]}
   ]
 }
