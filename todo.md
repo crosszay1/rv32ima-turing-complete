@@ -6,11 +6,11 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-21)
+### Status (2026-12-23)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
 and no known bugs are open. The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
-is the board around it (RAM, ports, `CPU core` and the `Address decoder`). Components are in `CPU components/...`
+is the board around it (RAM, ports, `CPU core`, `Address decoder`, `Power system` and `UART system`). Components are in `CPU components/...`
 and `Board components/...`. Done since 2026-12-12:
 
 - ALU: `Result` reconnected, shifts use only the low 5 bits, and the divider and MULH/MULHSU/MULHU fixed.
@@ -26,15 +26,18 @@ and `Board components/...`. Done since 2026-12-12:
 - `CPU core` has generic memory pins (`Address`, `Write_data`, `Size`, `Read_enable`, `Write_enable`,
   `MEM_ACCESS`, `READ_DATA` in) and debug outputs (`ERROR`, `Current PC`, `INSTRUCTION`). The board drives one
   32-bit RAM load port and, through a size decoder, the 8/16/32-bit store ports.
-- Memory map (§8d) started: the `Address decoder` is built and its inputs are wired, its outputs aren't yet.
+- Memory map (§8d), done (2026-12-22): the PC resets to `0x80000000`, RAM and I/O are decoded, and an access to an
+  address that doesn't exist (`BAD_ADDR`) sets `ERROR` and halts.
+- Power-off (§8f), done (2026-12-22): storing `0x5555` to `0x11100000`, or the power button, halts the CPU.
+- UART (§8f), partly done (2026-12-23): key input and the status register are wired. Printed characters leave the
+  UART but don't go anywhere yet.
 
-Not handled yet: the memory map isn't in use, and there are no CSRs, traps, timer or I/O (§8).
+Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
 
 ### What's next (in order)
 
-1. **Finish the memory map (§8d)**, together with the reset vector from §8g (PC resets to `0x80000000`).
-   `python3 tools/regress.py` checks it; until it's wired, use `--map flat`.
-2. UART and power-off (§8f)
+1. **Finish the UART (§8f):** try real keys in game, then build the text writer so output shows on the screen.
+2. UART and power-off tests in `tools/regress.py` (§8f)
 3. CSR unit and CSR instructions (§8b)
 4. Traps and MRET (§8c)
 5. Timer and its interrupt (§8e)
@@ -50,25 +53,36 @@ Alongside that: the in-game tests in Part 2.
 | register unit | Out reg indx A/B, In reg indx, Input enable, Output enable, Input data | Output data A, Output data B | 31 registers. x0 is a constant 0. Debug view: 32 memory probes, not output pins (`0c8277d`). |
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855**, mostly from the divider. |
 | JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). In-game tests are in §13. |
-| PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC. In `CPU core` it's driven by Halt OR `ERROR` OR the fault signals (§8a) OR the core's own `HOLD` input. Resets to 0 (§8g wants `0x80000000`). |
+| PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC. In `CPU core` it's driven by Halt OR `ERROR` OR the fault signals (§8a) OR the core's own `HOLD` input. Resets to `0x80000000` (`681a18b`). |
 | Datapath | ALU result, Memory output, PC+4, IMM (LUI), SC_FAIL, WB sel (3) | (unlabeled) | The writeback mux. WB sel: 0 = ALU, 1 = memory, 2 = PC+4, 3 = immediate, 4 = SC result. |
 | reservation unit | isSC, isLR, RS1 | SC_FAIL | Stores the LR address and a valid bit. `SC_FAIL` goes to rd and blocks the store. Any SC clears the reservation. No description. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7, REG/MEM HOLD | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. `REG/MEM HOLD` = 1 forces RegWrite and MemWrite to 0 (`68f6e29`). Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
 | Memory Unit | Read data (32), Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | Takes one 32-bit load input (`Read data`, from the board's 32-bit RAM load port via `CPU core`'s `READ_DATA`) and picks the byte or halfword from it by `funct3` and the address. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`); only one source drives `Output`. Stores go out through `CPU core`'s generic pins to the board's 8/16/32-bit store ports, so SB/SH need no read-modify-write. The old RAM-side outputs (`L_8_ENBL`, `S_32_VAL`, …) still exist and reach `CPU core`'s `L_*`/`S_*` pins, which the board doesn't use. Loads and stores simulate correctly; in-game tests are in §14a. No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
-| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; it's tied to 0 on the board. The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
-| `Address decoder` (`Board components/`) | Address, Mem access, Read enable, Write enable | RAM, IO, UART, TIMER, POWER, BAD_ADDR, RAM_LOAD_EN, RAM_STORE_EN | See §8d. Inputs wired on `CPU+Board`, outputs not connected yet. |
+| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD, ERROR_IN | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; on the board the `Power system` drives it. `ERROR_IN` does set `ERROR`; `BAD_ADDR` drives it. The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
+| `Address decoder` (`Board components/`) | Address, Mem access, Read enable, Write enable | RAM, IO, UART, TIMER, POWER, BAD_ADDR, RAM_LOAD_EN, RAM_STORE_EN | See §8d. `IO` and `TIMER` aren't used yet. |
+| `Power system` (`Board components/`) | Write enable, Power, Store data, Power button | HOLD | See §8f. Halts from a register, so the halt starts on the tick after the store. |
+| `UART system` (`Board components/`) | ADDRESS, UART, WRITE ENABLE, STORE DATA, Read Enable, Event data, Event waiting | PRINT_ENABLE, PRINT_CHAR, Read next, Read data | See §8f. `Read data` goes to the load mux on `CPU+Board`. |
 
 ---
 
 ## 0. Simulation results
 
+### 2026-12-23, commit `06756c6`
+
+`tools/regress.py` passes with the memory map (`--map mmio`) and the UART on the board: 300/300 normal and 100/100
+fault programs in CI. It doesn't test the UART or power-off yet. Those were checked with one-off simulations:
+
+- **UART:** with a simulated keyboard, a program that polls the status and echoes keys read 200 of 200 keys in order.
+- **Power-off:** `sw` and `sh` of `0x5555` halt before the next instruction. A load, another value, or a store to the
+  UART doesn't halt.
+
 ### 2026-12-21, commit `051494c`
 
 `tools/regress.py` passes on `CPU+Board`: CI green, and locally 200/200 programs in the default run (normal and
 fault suites). The `fault/word` suite now passes too, thanks to `BAD_LOW`. (Run before the harness got `--map`;
-that run is now `--map flat`. The new default, `--map mmio`, fails until §8d is wired.)
+that run is now `--map flat`.)
 
 ### 2026-12-19, commit `119fd98`: `tools/regress.py`
 
@@ -127,8 +141,8 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 
 ## 5. Memory and load/store unit: built, program loading works
 
-- [ ] Build the memory map in §8d.
-- [ ] Memory-mapped I/O (console, timer, power-off): no longer optional, see §8d–§8f.
+- [x] Build the memory map in §8d.
+- [ ] Memory-mapped I/O: power-off and key input done, screen output and timer to do (§8e, §8f).
 
 ## 6. A extension: memory side (done 2026-12-17)
 
@@ -143,12 +157,25 @@ The A extension unit only does the math. The atomic behavior is built in `CPU co
 - [ ] **PC stall/enable.** Partly done: the PC has a 1-bit `HOLD` input with a hold mux (`af5281b`,
       `cc926fd`), driven by Halt, `ERROR` and the faults (§8a). AMOs turned out not to need it (§6). A multi-cycle divider would still
       need a sequencer that drives it.
-- [ ] **Reset.** Make sure the PC starts at the reset vector and the registers start at 0. With the §8d memory map,
-      that's `0x80000000` (§8g). In simulation the PC and all registers are 0 after reset; check in game.
+- [ ] **Reset.** Make sure the PC starts at the reset vector and the registers start at 0. In simulation the
+      PC resets to `0x80000000` and all registers to 0; check in game.
+
+## 7a. Running on an FPGA
+
+The goal is to put this on an FPGA. The logic in the Verilog export should carry over (one clock, no tri-state
+wires). Nothing has been synthesized yet, so size and speed are unknown. To do:
+
+- [ ] Pick the FPGA board. It decides the RAM, the clock speed and whether the CPU fits.
+- [ ] **RAM:** fetch, load and AMO all read it in the same tick, but FPGA block RAM answers one clock later. Either add a
+      "wait" signal that holds the CPU, or clock the RAM on the opposite edge. Decide before CSRs and traps (§8b, §8c),
+      because it changes when an instruction finishes. RAM in the megabytes probably needs an external chip.
+- [ ] **Divider:** all 32 steps run in one tick, which forces a slow clock. Make it multi-cycle or faster (§7).
+- [ ] **UART:** replace the game's input event part and screen with a serial receiver (with a small queue) and a
+      transmitter. Needs the `Print ready` input (§8f).
 
 ## 8. System support: CSRs, traps, timer and I/O
 
-Order: see "What's next" at the top (§8d with the reset vector, then §8f, §8b, §8c, §8e, §8g). Keep the muxes and
+Order: see "What's next" at the top. Keep the muxes and
 the wiring between blocks at the top level in `CPU core` (or `CPU+Board` for the RAM and devices), as with the rest
 of the CPU.
 
@@ -187,7 +214,8 @@ Still to do:
       unit output: `MemRead OR` MemWrite from before the `REG/MEM HOLD` gating, so there's no loop. `BAD_MEM` is
       the third input of the fault `or_3_bit`. Simulated: `lw`/`sw`/`lh` misaligned, and LR/SC/AMO at 2, all halt
       with no register or memory write. `lh` at 2, `lb` at 3, an aligned `sw`, and an `add` with an odd result
-      all run. The load port still reads on the halted tick (harmless now, but matters for MMIO reads in §8d/§8f).
+      all run. `Read_enable` is 0 on a halted tick, so a
+      blocked UART load doesn't take a key.
 - [x] **Timing of `ERROR`** (checked 2026-12-19 in simulation): HOLD = `fault OR ERROR reg OR Halt`, so the
       combinational fault reaches HOLD on the faulting instruction's own tick. `jalr` to 6, `jal` +6 and a blank
       word all halt with the PC on the faulting instruction and RegWrite = 0. An untaken `beq` with offset 6 runs
@@ -300,9 +328,8 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 | `0x11100000` | Power-off / reboot (§8f) |
 | `0x80000000` and up | RAM |
 
-**Built so far (`f02d915`, `7b64b96`, wired in `d70d901`, `051494c`):** `Board components/Address decoder`, on
-`CPU+Board`. Inputs: `Address`, `Mem access`, `Read enable`, `Write enable` (from `CPU core`'s `Address`,
-`MEM_ACCESS`, `Read_enable`, `Write_enable`). Outputs:
+**Built (2026-12-22):** `Board components/Address decoder`, on `CPU+Board`. Inputs: `Address`, `Mem access`,
+`Read enable`, `Write enable` (from `CPU core`). Outputs:
 
 - `RAM` = `Address[31]`
 - `IO` = `Address[31:25] == 8` (`0x10000000`–`0x11FFFFFF`)
@@ -310,26 +337,16 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 - `BAD_ADDR` = `Mem access AND NOT (RAM OR IO)`
 - `RAM_LOAD_EN` = `RAM AND Read enable`, `RAM_STORE_EN` = `RAM AND Write enable`
 
-None of the outputs are connected yet: the RAM ports still use `Read_enable` / `Write_enable` directly, get the full
-address, and the PC still resets to 0.
-
-Still to do:
-
-- [ ] Connect `RAM_LOAD_EN` to the RAM's 32-bit load port and `RAM_STORE_EN` to the store ports (through the size
-      decoder). Gate the `AMO LOAD` port the same way. Otherwise a write to the UART also changes RAM.
-- [ ] Send `BAD_ADDR` to the fault logic, so it halts and latches `ERROR` like `BAD_MEM`. That needs a new
-      `CPU core` input into the fault OR: the core's `HOLD` input halts but doesn't latch `ERROR`. Later it becomes
-      traps 5/7 (§8c).
-- [ ] RAM addresses: the RAM is much smaller than 2 GB but sits at `0x80000000`, so feed it only the low address bits
-      on **every** port, including `INSTRUCTION` and `AMO LOAD`. The export already cuts the address down by itself;
-      **check what the game does**.
-- [ ] PC resets to `0x80000000` (§8g).
-- [ ] Remove the leftover `L_*` / `S_*` pins from `CPU core` (and the Memory Unit outputs behind them), and the
-      unused 8/16-bit load ports on the RAM (enable tied to 0).
-- [x] `tools/regress.py` models the map: `--map mmio` (default) expects it, `--map flat` checks the board as it is now.
-- [ ] I/O loads read 0 until the devices exist. When they do, mux I/O read data into the load data path (byte and
-      halfword loads must still be sign- or zero-extended), and gate the I/O read path so a UART load that's
-      blocked by HOLD doesn't consume a key.
+- [x] `RAM_LOAD_EN` drives the RAM's 32-bit load port, and `RAM_STORE_EN` the store ports through the size decoder. The
+      `AMO LOAD` port is gated by bit 31 of its own address.
+- [x] `BAD_ADDR` goes to `CPU core`'s `ERROR_IN`, so it halts and latches `ERROR`. Later it becomes traps 5/7 (§8c).
+- [x] The PC resets to `0x80000000`.
+- [x] A mux picks RAM or device data for loads.
+- [ ] The RAM ports still get the full address, although the RAM is much smaller than 2 GB. The export cuts it down by
+      itself; **check what the game does**.
+- [ ] Remove the leftover `L_*` / `S_*` pins from `CPU core`, and the Memory Unit outputs behind them. (The unused load
+      ports on the RAM are gone.)
+- [x] `tools/regress.py` models the map: `--map mmio` is the default.
 - [ ] RAM size: try 16 MB in game and measure the tick rate again (it was 50 kHz with the small RAM).
 - [ ] Existing test programs use data addresses like `0x400`, which would now trap. Change them to
       `0x80000400` and so on.
@@ -344,17 +361,32 @@ Still to do:
 
 ## 8f. UART and power-off
 
-- [ ] **Output:** a store to `0x10000000` prints the low byte on the game's console.
-- [ ] **Input:** a load from `0x10000000` returns the next key and **consumes** it (0 if there isn't one). It must be
-      consumed exactly once, and only by a load that really runs.
-- [ ] **Status:** a load from `0x10000005` returns `0x60` (ready to send), plus bit 0 = 1 if a key is waiting.
-- [ ] All other UART addresses read 0 and ignore writes. No UART interrupt; programs poll it.
-- [ ] **Power-off:** a store of `0x5555` to `0x11100000` raises Halt. `0x7777` means reboot: reset the CPU, or just
-      halt at first.
+**UART** (`Board components/UART system`, wired on `CPU+Board` in `836b9d9`):
+
+- [x] **Input:** a load from `0x10000000` returns the next key and **consumes** it (0 if there isn't one). Only a load
+      that really runs consumes a key.
+- [x] **Status:** a load from `0x10000005` returns `0x60` (ready to send), plus bit 0 = 1 if a key is waiting.
+- [x] All other UART addresses read 0 and ignore writes. No UART interrupt; programs poll it.
+- [ ] Try real keys in game. This relies on the input event part giving the key in the same tick as `Read next`.
+- [ ] Change the `UART` input pin from 32 bits to 1 bit.
+- [ ] **Output:** a store to `0x10000000` puts the low byte on `PRINT_CHAR` with `PRINT_ENABLE` on (done), but both are
+      unconnected. The game has no console part: its screen shows a linked RAM as 96×40 text. Build a **text
+      writer** (cursor, newline, what to do when the screen is full) and a 3840-byte text RAM.
+- [ ] Add a `Print ready` input for the FPGA (§7a) and show the `0x60` only when it's on. Tie it to 1 in the game.
+
+**Power-off** (`Board components/Power system`):
+
+- [x] A store of `0x5555` to `0x11100000`, or the power button, halts the CPU.
+- [ ] Try the button in game. The export treats it as never pressed.
+- [ ] Reboot: a store of `0x7777` should reset the CPU. For now it does nothing.
+
+**Tests:**
+
+- [ ] Add the UART (with a simulated keyboard) and power-off to `tools/regress.py`.
 
 ## 8g. Reset and program loading
 
-- [ ] The PC resets to `0x80000000`, the start of RAM.
+- [x] The PC resets to `0x80000000`, the start of RAM.
 - [ ] Boot arguments: x10 (`a0`) = 0 (the CPU number), and x11 (`a1`) = an address the program can look for data at.
       Either give x11 a reset value or run a few boot instructions first.
 - [ ] Load raw binary files of a few MB into the game's RAM at chosen addresses. The current program loader uses the
@@ -364,9 +396,8 @@ Still to do:
 
 - [ ] Add CSRRW/S/C, CSRRWI/SI/CI, MRET and WFI to `CPU+Board/spec.isa` (and its copy `CPU core/spec.isa`). They
       only have FENCE and ECALL-style instructions now.
-- [ ] `tc2verilog.py` doesn't support the game's console and keyboard parts, so using them on `CPU+Board` would stop
-      it from exporting. Either add support or keep those parts outside what's exported and give the board I/O pins.
-      Needed now: §8f is next after the memory map.
+- [x] `tc2verilog.py` exports a board with the push button and the keyboard (input event part). Both are left out, so the
+      button is never pressed and no key is ever waiting.
 
 ## 9. Top-level CPU
 
