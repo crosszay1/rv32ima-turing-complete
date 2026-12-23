@@ -136,8 +136,10 @@ PINS = {
     "level_output_word": [I("pin", -3, 0)],
 }
 
+# Left out of the Verilog. Wires driven only by one of these read as 0, so a push_button is
+# never pressed and a keyboard (the game's input event part) never has an event waiting.
 IGNORED = {"probe_memory_bit", "probe_memory_word", "probe_wire_bit", "probe_wire_word",
-           "screen", "static_value", "push_button"}
+           "screen", "static_value", "push_button", "keyboard"}
 CLOCKED = {"register_bit", "register_word", "counter", "delay_line_bit", "delay_line_word", "ram"}
 WIDTH_ADAPTS = {"static_indexer", "load_port", "store_port"}  # pins that take any width
 PORT_IN = {"cc_input", "level_input_1_pin", "level_input_word"}
