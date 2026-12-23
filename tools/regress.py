@@ -1134,6 +1134,25 @@ def dut_expr(expr):
     return re.sub(r"(?<![\w'.])([A-Za-z_]\w*)", r"dut.\1", expr.strip())
 
 
+def main_ram(top):
+    """The RAM the core fetches from. The board can hold others (the screen's text RAM), so
+    follow the core's Instruction pin back to the memory it reads."""
+    rams = re.findall(r"reg \[31:0\] (\w+) \[0:", top)
+    pin = re.search(r"^\s*%s \w+ \(.*?\.Instruction\((\w+)\)" % re.escape(CORE_MODULE), top,
+                    re.S | re.M)
+    net, seen = pin and pin.group(1), set()
+    while net and net not in seen:
+        seen.add(net)
+        m = re.search(r"^\s*(?:assign|wire(?: \[[^\]]+\])?) %s = (.+?);" % re.escape(net), top,
+                      re.M)
+        expr = m.group(1) if m else ""
+        found = [r for r in rams if re.search(r"\b%s\[" % re.escape(r), expr)]
+        if len(found) == 1:
+            return found[0]
+        net = expr if re.fullmatch(r"[A-Za-z_]\w*", expr) else None
+    raise SystemExit(f"regress: can't tell which RAM in {TOP} holds the program, found {rams}")
+
+
 def ram_store_ports(top, ram):
     """The RAM's store ports, from the export's write blocks in TOP: a list of
     (enable, address, [byte 0, byte 1, ...]) Verilog expressions. Watching the RAM itself,
@@ -1142,7 +1161,7 @@ def ram_store_ports(top, ram):
     ports = []
     for en, body in re.findall(r"always @\(posedge clk\)\s*if \((.+?)\) begin\n(.*?)\n\s*end",
                                top, re.S):
-        writes = re.findall(r"%s\[\((.+?) \+ (\d+)\) >> 2\]\[.*?\] <= (.+?);" % re.escape(ram),
+        writes = re.findall(r"\b%s\[\((.+?) \+ (\d+)\) >> 2\]\[.*?\] <= (.+?);" % re.escape(ram),
                             body)
         if not writes:
             continue
@@ -1160,15 +1179,14 @@ STORE_PORTS = []          # byte count of each RAM store port, in T-line order
 
 def build_testbench(vsrc):
     top = module_body(vsrc, TOP_MODULE)
-    rams = re.findall(r"reg \[31:0\] (\w+) \[0:", top)
-    if len(rams) != 1:
-        raise SystemExit(f"regress: expected one RAM in {TOP}, found {rams}")
-    ports = ram_store_ports(top, rams[0])
+    ram = main_ram(top)
+    ports = ram_store_ports(top, ram)
     STORE_PORTS[:] = [len(b) for _, _, b in ports]
     port_fmt = "".join(" %b %h" + " %h" * len(b) for _, _, b in ports)
     port_args = "".join(", " + ", ".join(dut_expr(e) for e in [en, addr] + b)
                         for en, addr, b in ports)
-    widths = re.findall(r"localparam \w*ADDR_WIDTH = (\d+);", top)
+    widths = re.findall(r"localparam %s_ADDR_WIDTH = (\d+);" % re.escape(ram.removesuffix("_mem")),
+                        top)
     if len(widths) != 1 or (1 << int(widths[0])) != RAM_SIZE:
         raise SystemExit(f"regress: RAM size in the export ({widths}) isn't {RAM_SIZE}")
     core_i = instance_of(top, CORE_MODULE, TOP)
@@ -1183,7 +1201,7 @@ def build_testbench(vsrc):
     core_p = f"dut.{core_i}"
     rf_p = f"{core_p}.{rf_i}"
     return TB_TEMPLATE.format(
-        top=TOP_MODULE, ram=rams[0], ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
+        top=TOP_MODULE, ram=ram, ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
         port_fmt=port_fmt, port_args=port_args,
         pcu=f"{core_p}.{pc_i}", reg_fmt=" %h" * 31,
         reg_args=", ".join(f"{rf_p}.{regs[k]}" for k in range(1, 32)))
