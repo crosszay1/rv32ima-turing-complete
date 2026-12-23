@@ -6,17 +6,18 @@ compares it tick by tick with a Python RV32IMA reference model. Every tick check
 the fetched instruction, the register write, the writes into the RAM, HOLD and ERROR. At
 the end of each program it also checks all 31 registers and the data region of RAM.
 
-    python3 tools/regress.py                    # both suites (normal + fault), mmio map
+    python3 tools/regress.py                    # all suites, mmio map
     python3 tools/regress.py --map flat         # the board before the memory map is wired
     python3 tools/regress.py --suite normal -n 300
     python3 tools/regress.py --suite fault --kinds mem,jump
+    python3 tools/regress.py --suite device     # UART printing, the screen and power-off
     python3 tools/regress.py --suite normal --program 1042     # rerun one program
 
 Memory maps (--map)
   mmio    The default: the memory map of todo.md section 8d. The PC resets to 0x80000000,
           RAM is at 0x80000000 and up (bit 31 set), I/O is 0x10000000-0x11FFFFFF, and a
-          load, store or atomic anywhere else halts with ERROR (BAD_ADDR). I/O loads read 0
-          and I/O stores don't touch RAM (no devices are built yet).
+          load, store or atomic anywhere else halts with ERROR (BAD_ADDR). I/O stores don't
+          touch RAM, and I/O loads read 0 except for the UART status register.
   flat    The board before the map is wired: the PC resets to 0, every address goes to RAM
           (cut down to the RAM size), no address faults. The I/O block and the addr kind
           are left out.
@@ -39,6 +40,15 @@ Suites
             word     instruction whose low bits aren't 11 (0, 8, ...) -> ERROR
             illegal  unknown opcode with low bits 11 (0xFFFFFFFF...) -> halt, no ERROR
             system   ECALL, EBREAK, CSR*, MRET, WFI                  -> halt, no ERROR
+  device  The UART and power-off (mmio only). Every tick also checks the writes into the
+          screen's text RAM, and the end of each program checks the whole screen. The seed
+          picks the kind:
+            uart     prints with SB/SH/SW, status and key reads (no key is ever waiting in
+                     the export), stores to other UART addresses that must print nothing
+            wrap     fills all 3840 cells and carries on from cell 0
+            power    stores that must not power off, then SW 0x5555 to 0x11100000: the CPU
+                     halts from the next instruction on, with no ERROR
+          Only visible characters are printed: newline and backspace aren't defined yet.
 
 The model encodes the behaviour the CPU is meant to have (todo.md sections 8a and 8d).
 When the design changes (CSRs, traps, devices), change the model here in the same commit.
@@ -98,6 +108,11 @@ IO_LO, IO_HI = 0x10000000, 0x11FFFFFF        # I/O region (mmio map)
 # (0x10000000-0x100000FF), TIMER (0x1100xxxx) or POWER (0x1110xxxx). Each range leaves 16
 # bytes of room at the top for the I/O block's offsets.
 IO_UNUSED = [(0x10000100, 0x10FFFFF0), (0x11010000, 0x110FFFF0), (0x11110000, 0x11FFFFF0)]
+
+UART_DATA, UART_STATUS = 0x10000000, 0x10000005
+UART_READY = 0x60                            # status with no key waiting
+POWER_OFF, POWER_OFF_CODE = 0x11100000, 0x5555
+SCREEN_CELLS = 96 * 40                       # characters in the text RAM, one byte each
 
 
 def use_map(name):
@@ -282,12 +297,13 @@ class ModelError(Exception):
 
 
 class Tick:
-    __slots__ = ("pc", "instr", "wreg", "stores", "halt", "why", "access")
+    __slots__ = ("pc", "instr", "wreg", "stores", "text", "halt", "why", "access")
 
     def __init__(self, pc, instr):
         self.pc, self.instr = pc, instr
         self.wreg = None          # (rd, value) for a write to x1..x31, else None
         self.stores = {}          # RAM offset -> byte, for the bytes written into the RAM
+        self.text = {}            # screen cell -> byte, for a character printed
         self.access = None        # (address, region) of a load/store/atomic, else None
         self.halt = None          # None, "halt" (HOLD only) or "error" (HOLD and ERROR)
         self.why = ""
@@ -299,8 +315,9 @@ class Model:
     The memory map (section 8d, --map mmio): RAM is at RAM_BASE and up, wrapped to the RAM
     size like the export does. An access to neither RAM nor I/O is BAD_ADDR: it halts with
     ERROR and writes nothing, the same as a misaligned access (BAD_MEM), so an access that
-    is both needs no priority. Until the devices exist (8e/8f), every I/O load reads 0 and
-    every I/O store is dropped. LR/SC/AMO at I/O work the same way: the load half reads 0
+    is both needs no priority. The UART and power-off are in io_load() and io_store(); any
+    other I/O load reads 0 and any other I/O store is dropped. LR/SC/AMO at I/O (undefined at
+    the devices, so never generated there) work the same way: the load half reads 0
     and the store half is dropped, but the reservation still works on the address (the
     reservation unit doesn't look at the address decoder), so an LR at I/O sets it and an
     SC at I/O still clears it and returns 0 or 1 as usual. Instruction fetch isn't checked
@@ -314,12 +331,31 @@ class Model:
         self.pc = RESET_PC if reset_pc is None else reset_pc
         self.res_valid = False
         self.res_addr = 0
+        self.screen = bytearray(SCREEN_CELLS)
+        self.cursor = 0
+        self.powered_off = False
 
     def off(self, a):
         return (a - RAM_BASE) & self.amask
 
     def load(self, a, n):
         return sum(self.mem[self.off(a + i)] << (8 * i) for i in range(n))
+
+    def io_load(self, a):
+        return UART_READY if a == UART_STATUS else 0       # no key is ever waiting
+
+    def io_store(self, t, a, size, v):
+        if a == UART_DATA:
+            ch = v & 0xFF
+            if not 0x20 <= ch <= 0x7E:
+                raise ModelError(f"printing control character {ch:#x}")
+            t.text = {self.cursor: ch}
+            self.screen[self.cursor] = ch
+            self.cursor = (self.cursor + 1) % SCREEN_CELLS
+        elif a >> 16 == POWER_OFF >> 16:
+            if a != POWER_OFF or size != 4:
+                raise ModelError(f"{size}-byte store at 0x{a:x} in the power-off block")
+            self.powered_off = v == POWER_OFF_CODE          # holds from the next tick on
 
     def step(self):
         pc = self.pc
@@ -330,6 +366,8 @@ class Model:
             t.halt, t.why = kind, why
             return t
 
+        if self.powered_off:
+            return halt("halt", "powered off")
         if w & 3 != 3:
             return halt("error", "blank instruction" if w == 0 else "low bits not 11")
         op, rd, f3 = w & 0x7F, (w >> 7) & 31, (w >> 12) & 7
@@ -398,7 +436,7 @@ class Model:
                 return halt("error", f"misaligned load at 0x{addr:x}")
             if t.access[1] == "bad":
                 return halt("error", f"load from unmapped address 0x{addr:x}")
-            v = self.load(addr, size) if t.access[1] == "ram" else 0
+            v = self.load(addr, size) if t.access[1] == "ram" else self.io_load(addr)
             val = v if f3 & 4 else sx(v, 8 * size) & MASK
         elif op == OP_STORE:
             if f3 not in STORES.values():
@@ -411,6 +449,8 @@ class Model:
             if t.access[1] == "bad":
                 return halt("error", f"store to unmapped address 0x{addr:x}")
             stores = {(addr + i) & MASK: (b >> (8 * i)) & 0xFF for i in range(size)}
+            if t.access[1] == "io":
+                self.io_store(t, addr, size, b)
             if STORE_CLEARS_RESERVATION and addr == self.res_addr:
                 self.res_valid = False
         elif op == OP_AMO:
@@ -425,6 +465,8 @@ class Model:
             if t.access[1] == "bad":
                 return halt("error", f"{name} at unmapped address 0x{addr:x}")
             io = t.access[1] == "io"
+            if io and (addr >> 8 == UART_DATA >> 8 or addr >> 16 == POWER_OFF >> 16):
+                raise ModelError(f"{name} at a device (0x{addr:x})")
             if name == "lr.w":
                 if rs2 != 0:
                     raise ModelError("lr.w with rs2 != 0")
@@ -771,8 +813,7 @@ class Gen:
     def io(self):
         """Loads, stores, LR/SC and AMOs at I/O addresses that stay unused once the UART,
         timer and power-off exist (IO_UNUSED): loads read 0, stores change nothing. mmio
-        map only. When the devices are built (8e/8f), keep these away from them and add
-        their own tests."""
+        map only. The devices have their own suite (device)."""
         rng = self.rng
         lo, hi = rng.choice(IO_UNUSED)
         base = rng.choice([lo, hi, rng.randrange(lo, hi, 4)])
@@ -938,6 +979,96 @@ class Gen:
         for r in range(1, 32):
             self.li(r, self.value())
 
+    # -- devices (the device suite; mmio only) --
+
+    def pair(self):
+        """Two different registers."""
+        a = self.rd(False)
+        b = self.rd(False)
+        while b == a:
+            b = self.rd(False)
+        return a, b
+
+    def uart(self):
+        """A few UART accesses through one base register."""
+        rng, asm = self.rng, self.asm
+        rb, rv = self.pair()
+        self.li(rb, UART_DATA)
+        for _ in range(rng.randrange(1, 6)):
+            r = rng.random()
+            if r < 0.6:                        # print: only the low byte counts
+                name = rng.choice(["sb", "sb", "sh", "sw"])
+                self.li(rv, rng.getrandbits(24) << 8 | rng.randrange(0x20, 0x7F))
+                asm.emit(enc_s(0, rv, rb, STORES[name]))
+            elif r < 0.75:                     # poll
+                asm.emit(enc_i(5, rb, LOADS[rng.choice(["lb", "lbu"])], rv, OP_LOAD))
+            elif r < 0.85:                     # read a key: none waiting, so 0
+                asm.emit(enc_i(0, rb, LOADS[rng.choice(list(LOADS))], rv, OP_LOAD))
+            else:                              # other UART addresses: read 0, print nothing
+                off = rng.choice([1, 2, 3, 4, 6, 7, 8, 0x10, 0x80, 0xFF])
+                if rng.random() < 0.5:
+                    asm.emit(enc_i(off, rb, LOADS["lbu"], rv, OP_LOAD))
+                else:
+                    asm.emit(enc_s(off, self.src(), rb, STORES["sb"]))
+
+    def wrap(self):
+        """Fills the whole screen, so the next character lands in cell 0 again."""
+        chars = 16                             # printed per pass
+        rb, c = self.pair()
+        self.protected |= {rb, c}
+        vals = self.rng.sample([r for r in range(1, 32) if r not in self.protected], chars)
+        for v in vals:
+            self.li(v, self.rng.randrange(0x20, 0x7F))
+        self.li(rb, UART_DATA)
+        self.li(c, SCREEN_CELLS // chars)
+        top = self.asm.here()
+        for v in vals:
+            self.asm.emit(enc_s(0, v, rb, STORES["sb"]))
+        self.asm.emit(enc_i(-1, c, 0, c, OP_IMM))
+        self.branch_to(1, c, 0, top)
+        self.protected -= {rb, c}
+
+    def not_power_off(self):
+        """Near misses that must not power off."""
+        rng, asm = self.rng, self.asm
+        rb, rv = self.pair()
+        r = rng.random()
+        if r < 0.6:                            # wrong value
+            self.li(rb, POWER_OFF)
+            self.li(rv, rng.choice([0, 0x7777, 0x5554, 0x15555, 0x55555555, 0x55]))
+            asm.emit(enc_s(0, rv, rb, STORES["sw"]))
+        elif r < 0.8:                          # right value, wrong address
+            self.li(rb, rng.choice([DATA_BASE, 0x11110000, 0x110F0000, 0x10100000]))
+            self.li(rv, POWER_OFF_CODE)
+            asm.emit(enc_s(0, rv, rb, STORES["sw"]))
+        else:                                  # a load, not a store
+            self.li(rb, POWER_OFF)
+            asm.emit(enc_i(0, rb, LOADS["lw"], rv, OP_LOAD))
+
+    def power_off(self):
+        """Powers off, then an instruction that must not run. Returns that one's PC."""
+        rng, asm = self.rng, self.asm
+        rb, rv = self.pair()
+        ru = self.rd(False)
+        while ru in (rb, rv):
+            ru = self.rd(False)
+        self.li(ru, rng.choice([UART_DATA, DATA_BASE]))
+        self.li(rb, POWER_OFF)
+        self.li(rv, POWER_OFF_CODE)
+        asm.emit(enc_s(0, rv, rb, STORES["sw"]))
+        pc = asm.pc
+        asm.emit(rng.choice([enc_s(0, rv, ru, STORES["sb"]), enc_i(1, rv, 0, rv, OP_IMM)]))
+        return pc
+
+    def device(self, kind):
+        """Returns (halt PC, expected halt) for power, else (None, None)."""
+        if kind == "wrap":
+            self.wrap()
+        special = self.not_power_off if kind == "power" else self.uart
+        for _ in range(self.rng.randrange(10, 25)):
+            special() if self.rng.random() < 0.6 else self.block()
+        return (self.power_off(), "halt") if kind == "power" else (None, None)
+
     # -- faults: each emits setup code, then exactly one faulting instruction --
 
     def fault(self, kind):
@@ -1047,6 +1178,11 @@ class Gen:
         raise ValueError(kind)
 
 
+def device_kind(seed):
+    """wrap is slow, so only one seed in 20 gets it; seed 1 does, so a default run has it."""
+    return "wrap" if seed % 20 == 1 else ["uart", "power"][seed % 2]
+
+
 def generate(seed, suite, kind=None):
     rng = random.Random(f"{suite}:{seed}")
     g = Gen(rng)
@@ -1056,6 +1192,8 @@ def generate(seed, suite, kind=None):
         target = rng.randrange(250, 900)
         while len(g.asm.items) < target:
             g.block()
+    elif suite == "device":
+        fault_pc, expect = g.device(kind)
     else:
         for _ in range(rng.randrange(0, 30)):
             g.block()
@@ -1078,20 +1216,22 @@ TB_TEMPLATE = r"""`timescale 1ns/1ns
 // Generated by tools/regress.py. Prints one T line per tick (sampled just before the
 // rising edge), then the registers (R), the data region of RAM (M) and END.
 // T fields: PC, instruction, register write (enable, index, data), HOLD, ERROR, then for
-// each store port of the RAM: enable, address, and its data bytes from the lowest.
+// each store port of the RAM, and then of the screen's text RAM: enable, address, and its
+// data bytes from the lowest. With +screen, S lines give the text RAM's words at the end.
 module regress_tb;
     reg clk = 1'b0;
     reg rst = 1'b0;
     {top} dut (.clk(clk), .rst(rst));
     reg [8*1024-1:0] img;
-    integer ticks, dlo, dhi, i, k, after;
+    integer ticks, dlo, dhi, screen, i, k, after;
     initial begin
         if (!$value$plusargs("img=%s", img)) begin $display("E missing +img"); $finish; end
         if (!$value$plusargs("ticks=%d", ticks)) ticks = 1000;
         if (!$value$plusargs("dlo=%d", dlo)) dlo = 0;
         if (!$value$plusargs("dhi=%d", dhi)) dhi = 0;
+        if (!$value$plusargs("screen=%d", screen)) screen = 0;
         for (k = 0; k < {ram_words}; k = k + 1) dut.{ram}[k] = 32'd0;
-        $readmemh(img, dut.{ram});
+{text_init}        $readmemh(img, dut.{ram});
         #1 rst = 1'b1;
         #1 rst = 1'b0;
         after = -1;
@@ -1108,7 +1248,7 @@ module regress_tb;
         end
         $display("R{reg_fmt}", {reg_args});
         for (k = dlo; k < dhi; k = k + 1) $display("M %h", dut.{ram}[k]);
-        $display("END");
+{text_dump}        $display("END");
         $finish;
     end
 endmodule
@@ -1174,7 +1314,16 @@ def ram_store_ports(top, ram):
     return ports
 
 
+def text_ram(top, main):
+    """The screen's text RAM: the board's only other RAM, or None if there's no screen."""
+    others = [r for r in re.findall(r"reg \[31:0\] (\w+) \[0:", top) if r != main]
+    if len(others) > 1:
+        raise SystemExit(f"regress: can't tell which RAM in {TOP} is the screen's: {others}")
+    return others[0] if others else None
+
+
 STORE_PORTS = []          # byte count of each RAM store port, in T-line order
+TEXT_PORTS = []           # the same for the text RAM; they come after the RAM's
 
 
 def build_testbench(vsrc):
@@ -1182,6 +1331,16 @@ def build_testbench(vsrc):
     ram = main_ram(top)
     ports = ram_store_ports(top, ram)
     STORE_PORTS[:] = [len(b) for _, _, b in ports]
+    text = text_ram(top, ram)
+    text_ports = ram_store_ports(top, text) if text else []
+    TEXT_PORTS[:] = [len(b) for _, _, b in text_ports]
+    ports = ports + text_ports
+    words = SCREEN_CELLS // 4
+    text_init = text_dump = ""
+    if text:
+        text_init = f"        for (k = 0; k < {words}; k = k + 1) dut.{text}[k] = 32'd0;\n"
+        text_dump = (f"        if (screen) for (k = 0; k < {words}; k = k + 1) "
+                     f"$display(\"S %h\", dut.{text}[k]);\n")
     port_fmt = "".join(" %b %h" + " %h" * len(b) for _, _, b in ports)
     port_args = "".join(", " + ", ".join(dut_expr(e) for e in [en, addr] + b)
                         for en, addr, b in ports)
@@ -1202,7 +1361,7 @@ def build_testbench(vsrc):
     rf_p = f"{core_p}.{rf_i}"
     return TB_TEMPLATE.format(
         top=TOP_MODULE, ram=ram, ram_words=RAM_SIZE // 4, core=core_p, rf=rf_p,
-        port_fmt=port_fmt, port_args=port_args,
+        port_fmt=port_fmt, port_args=port_args, text_init=text_init, text_dump=text_dump,
         pcu=f"{core_p}.{pc_i}", reg_fmt=" %h" * 31,
         reg_args=", ".join(f"{rf_p}.{regs[k]}" for k in range(1, 32)))
 
@@ -1255,7 +1414,8 @@ def simulate(sim, prog, tmpdir):
             f.write(f"{int.from_bytes(img[i:i + 4], 'little'):08x}\n")
     data = DATA_BASE - RAM_BASE                # RAM offset of the data region
     p = subprocess.run(["vvp", "-n", str(sim), f"+img={hexfile}", f"+ticks={MAX_TICKS}",
-                        f"+dlo={data // 4}", f"+dhi={(data + DATA_SIZE) // 4}"],
+                        f"+dlo={data // 4}", f"+dhi={(data + DATA_SIZE) // 4}",
+                        f"+screen={int(prog.suite == 'device')}"],
                        capture_output=True, text=True)
     hexfile.unlink()
     return p.stdout
@@ -1281,13 +1441,15 @@ class DutTick:
         self.wreg = (rd, data) if we == 1 and rd not in (0, None) else None
         self.hold, self.error = v[5], v[6]
         self.stores = {}                       # RAM offset -> byte
+        self.text = {}                         # screen cell -> byte
         k = 7
-        for n in STORE_PORTS:
+        for n, dest in ([(n, self.stores) for n in STORE_PORTS]
+                        + [(n, self.text) for n in TEXT_PORTS]):
             en, addr, val = v[k], v[k + 1], v[k + 2:k + 2 + n]
             k += 2 + n
             if en == 1 and addr is not None and None not in val:
                 for i in range(n):
-                    self.stores[(addr + i) & (RAM_SIZE - 1)] = val[i]
+                    dest[(addr + i) & (RAM_SIZE - 1)] = val[i]
             elif en != 0:
                 self.ok = False
         self.raw = " ".join(fields)
@@ -1302,6 +1464,10 @@ def fmt_st(s):
     if not s:
         return "none"
     return ", ".join(f"RAM[0x{a:x}]=0x{b:02x}" for a, b in sorted(s.items()))
+
+
+def fmt_text(s):
+    return ", ".join(f"cell {a} = 0x{b:02x}" for a, b in sorted(s.items())) or "none"
 
 
 def compare(prog, out):
@@ -1337,6 +1503,8 @@ def compare(prog, out):
             diffs.append(f"register write: expected {fmt_w(e.wreg)}, got {fmt_w(d.wreg)}")
         if d.stores != e.stores:
             diffs.append(f"memory write: expected {fmt_st(e.stores)}, got {fmt_st(d.stores)}")
+        if d.text != e.text:
+            diffs.append(f"screen write: expected {fmt_text(e.text)}, got {fmt_text(d.text)}")
         if d.hold != int(e.halt is not None):
             diffs.append(f"HOLD: expected {int(e.halt is not None)}, got {d.hold}"
                          + (f" ({e.why})" if e.halt else ""))
@@ -1376,10 +1544,21 @@ def compare(prog, out):
     if len(memw) != DATA_SIZE // 4:
         res["fail"] = "incomplete memory dump"
         return res
-    if prog.suite == "normal" and res["halt"][1:] != ("halt", "SYSTEM instruction"):
-        res["fail"] = (f"harness bug: a normal program should only stop at its ECALL, the "
+    if prog.suite == "device":
+        screen = [hx(ln.split()[1]) for ln in lines if ln.startswith("S ")]
+        if len(screen) != SCREEN_CELLS // 4:
+            res["fail"] = "incomplete screen dump"
+            return res
+        for j, got in enumerate(screen):
+            exp = int.from_bytes(m.screen[4 * j:4 * j + 4], "little")
+            if got != exp:
+                res["fail"] = (f"final screen, cells {4 * j}-{4 * j + 3}: expected 0x{exp:08x}, "
+                               f"got {'x' if got is None else hex(got)}")
+                return res
+    if prog.fault_pc is None and res["halt"][1:] != ("halt", "SYSTEM instruction"):
+        res["fail"] = (f"harness bug: this program should only stop at its ECALL, the "
                        f"model stopped at {res['halt']}")
-    if prog.suite == "fault" and res["halt"][:2] != (prog.fault_pc, prog.fault_expect):
+    if prog.fault_pc is not None and res["halt"][:2] != (prog.fault_pc, prog.fault_expect):
         res["fail"] = (f"harness bug: expected the model to stop at 0x{prog.fault_pc:x} "
                        f"({prog.fault_expect}), it stopped at {res['halt']}")
     return res
@@ -1395,7 +1574,7 @@ def save_failure(prog, res):
     with open(d / "program.lst", "w") as f:
         for i, w in enumerate(prog.words):
             pc = RESET_PC + 4 * i
-            mark = "  <-- fault" if pc == prog.fault_pc else ""
+            mark = "  <-- should halt here" if pc == prog.fault_pc else ""
             f.write(f"{pc:08x}:  {w:08x}  {disasm(w, pc)}{mark}\n")
     img = prog.image()
     with open(d / "image.hex", "w") as f:
@@ -1405,11 +1584,11 @@ def save_failure(prog, res):
         f.write("tick  pc        instruction             expected / got\n")
         for i, e, dt in res["trace"]:
             f.write(f"{i:5d} {e.pc:08x}  {disasm(e.instr, e.pc):<30}"
-                    f" w:{fmt_w(e.wreg)} st:{fmt_st(e.stores)} halt:{e.halt}\n")
+                    f" w:{fmt_w(e.wreg)} st:{fmt_st(e.stores)} scr:{fmt_text(e.text)} halt:{e.halt}\n")
             dut_at = "DUT" if (dt.pc, dt.instr) == (e.pc, e.instr) else \
                 f"DUT {dt.pc and hex(dt.pc)} {disasm(dt.instr, dt.pc)}"
             f.write(f"{'':16}{dut_at:<30} w:{fmt_w(dt.wreg)} st:{fmt_st(dt.stores)}"
-                    f" hold:{dt.hold} err:{dt.error}\n")
+                    f" scr:{fmt_text(dt.text)} hold:{dt.hold} err:{dt.error}\n")
         f.write("\n" + (res["fail"] or "") + "\n")
     return d
 
@@ -1425,9 +1604,9 @@ def main():
     ap.add_argument("--map", choices=list(MAPS), default="mmio",
                     help="memory map to expect (default mmio; flat = the board before the "
                          "memory map is wired)")
-    ap.add_argument("--suite", choices=["normal", "fault", "all"], default="all")
+    ap.add_argument("--suite", choices=["normal", "fault", "device", "all"], default="all")
     ap.add_argument("-n", type=int, default=None,
-                    help="programs per suite (default: 100 normal, 100 fault)")
+                    help="programs per suite (default: 100 normal, 100 fault, 40 device)")
     ap.add_argument("--seed", default="1",
                     help="first seed; program i uses seed+i (default 1; 'random' for a new one)")
     ap.add_argument("--program", type=int, default=None, help="run only this seed")
@@ -1448,19 +1627,27 @@ def main():
             ap.error(f"unknown fault kind {k!r} for --map {MAP}; choose from "
                      f"{', '.join(all_kinds)}")
     seed0 = random.randrange(1, 1 << 30) if args.seed == "random" else int(args.seed)
-    suites = ["normal", "fault"] if args.suite == "all" else [args.suite]
+    if args.suite == "device" and MAP != "mmio":
+        ap.error("the device suite needs --map mmio")
+    suites = [args.suite]
+    if args.suite == "all":                    # device first: it has the longest program
+        suites = (["device"] if MAP == "mmio" else []) + ["normal", "fault"]
 
     jobs = []
     for suite in suites:
         if args.program is not None:
             seeds = [args.program]
         else:
-            seeds = range(seed0, seed0 + (args.n if args.n is not None else 100))
+            n = args.n if args.n is not None else 40 if suite == "device" else 100
+            seeds = range(seed0, seed0 + n)
         for s in seeds:
-            kind = kinds[s % len(kinds)] if suite == "fault" else None
+            kind = kinds[s % len(kinds)] if suite == "fault" else \
+                device_kind(s) if suite == "device" else None
             jobs.append((suite, s, kind))
 
     sim = prepare(args)
+    if "device" in suites and not TEXT_PORTS:
+        raise SystemExit(f"regress: the device suite needs the screen's text RAM in {TOP}")
     for suite, s, kind in jobs:                # stale reports from earlier runs of these programs
         shutil.rmtree(BUILD / "failures" / failure_name(suite, kind, s), ignore_errors=True)
     print(f"Running {len(jobs)} programs (map {MAP}, seed "
@@ -1479,7 +1666,7 @@ def main():
     try:
         with ThreadPoolExecutor(max_workers=args.jobs) as ex:
             for prog, res in ex.map(one, jobs):
-                key = prog.suite if prog.suite == "normal" else f"fault/{prog.kind}"
+                key = prog.suite if prog.suite == "normal" else f"{prog.suite}/{prog.kind}"
                 st = stats.setdefault(key, [0, 0, 0])
                 st[0] += 1
                 st[2] += res["ticks"]
@@ -1496,7 +1683,7 @@ def main():
         print(f"    details: {d.relative_to(ROOT)}/   rerun: python3 tools/regress.py "
               + ("--map flat " if MAP == "flat" else "")
               + f"--suite {prog.suite} --program {prog.seed}"
-              + (f" --kinds {prog.kind}" if prog.kind and kinds != all_kinds else ""))
+              + (f" --kinds {prog.kind}" if prog.suite == "fault" and kinds != all_kinds else ""))
     if len(failures) > args.max_fail:
         print(f"\n... and {len(failures) - args.max_fail} more failures")
 

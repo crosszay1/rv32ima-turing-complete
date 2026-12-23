@@ -29,6 +29,10 @@ jobs:
         if: success() || failure()
         run: python3 tools/regress.py --suite fault -n 100
 
+      - name: Device suite
+        if: success() || failure()
+        run: python3 tools/regress.py --suite device -n 40
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

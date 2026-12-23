@@ -74,10 +74,11 @@ with Icarus Verilog and uploads it as the `verilog` artifact of each run.
 
 ## Regression test
 
-    python3 tools/regress.py                       # both suites, 100 programs each (~15 s)
+    python3 tools/regress.py                       # all suites: 100 normal, 100 fault, 40 device
     python3 tools/regress.py --map flat            # the same, for the board before the memory map
     python3 tools/regress.py --suite normal -n 300 # the full random-program run
     python3 tools/regress.py --suite fault         # only the halt-on-fault cases
+    python3 tools/regress.py --suite device        # UART printing, the screen and power-off
     python3 tools/regress.py --suite normal --program 42   # rerun one failing program
 
 Exports `CPU+Board` (the old `V0`), simulates it in Icarus Verilog (`brew install icarus-verilog`) and compares
@@ -91,8 +92,8 @@ address decoder blocks shows up as no write.
 
 * **mmio** (default): the memory map in `todo.md` §8d. The PC resets to `0x80000000`, code
   starts there and data sits at `0x80008000`. Loads, stores and atomics to RAM (bit 31 set)
-  work as usual, ones to I/O (`0x10000000`–`0x11FFFFFF`) read 0 and don't touch RAM (no
-  devices yet), and ones anywhere else (`BAD_ADDR`) halt with ERROR and write nothing.
+  work as usual, ones to I/O (`0x10000000`–`0x11FFFFFF`) go to the devices and don't touch
+  RAM (unused I/O addresses read 0), and ones anywhere else (`BAD_ADDR`) halt with ERROR and write nothing.
   Fails until the map is wired on the board.
 * **flat**: the board before the map is wired. The PC resets to 0, code starts at 0, data
   at `0x8000`, every address goes to RAM and there are no address faults. Same programs and
@@ -106,10 +107,15 @@ address decoder blocks shows up as no write.
   `addr`, aligned accesses to unmapped addresses, is `mmio` only). CPU+Board must halt on
   exactly that instruction, write nothing, and set ERROR for `mem`, `addr`, `jump` and `word`
   (but not for `illegal` and `system`).
+* **device** (`mmio` only): UART printing, status and key reads, filling the screen past its
+  last cell, and power-off. Also checks every write into the screen's text RAM, and the whole
+  screen at the end. The export has no keyboard or power button, so real keys and the button
+  aren't covered, and only visible characters are printed (newline and backspace aren't
+  defined yet).
 
 A failure prints the first mismatching tick and writes the program listing, image and a
 side-by-side trace to `build/regress/failures/<suite>[-<kind>]-<seed>/`. Exit code 1 on any failure.
 
 The model in `regress.py` is the spec: when CPU+Board's intended behaviour changes (CSRs, traps,
 devices), change the model and the design constants at the top of the file with it. When the
-UART, timer and power-off are built, the I/O tests must change with them.
+timer is built, or the cursor handles newline and backspace, add them to the device suite.

@@ -382,7 +382,8 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
 **Tests:**
 
-- [ ] Add the UART (with a simulated keyboard) and power-off to `tools/regress.py`.
+- [x] UART printing, the screen and power-off are in `tools/regress.py` (`--suite device`).
+- [ ] Add a simulated keyboard to it, so key reads and the status bit are tested with a key waiting.
 
 ## 8g. Reset and program loading
 
