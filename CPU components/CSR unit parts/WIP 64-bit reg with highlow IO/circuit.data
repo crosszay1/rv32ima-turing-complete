@@ -21,10 +21,10 @@
     "00000000000000000000000000000000",
     "00000000000000000000000000000000",
     "00000000000000000000000000000000",
-    "00000000000000000000000000000000",
-    "00000000000000000000000000000000",
-    "00000000000000000000000000000000",
-    "00000000000000000000000000000000",
+    "00000000000111100000000000000000",
+    "00000000000111100000000000000000",
+    "00000000000111100000000000000000",
+    "00000000000111100000000000000000",
     "00000000000000000000000000000000",
     "00000000000000000000000000000000",
     "00000000000000000000000000000000",
@@ -48,6 +48,7 @@
     "00000000000000000000000000000000"
   ],
   "components": [
+    {"kind": "probe_memory_word", "pos": [-69, -38], "rot": 0, "id": 8721412298915729617, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 64, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [{"id": 535186927114552464, "inner_id": 0, "name": "", "offset": 0, "word_size": 64}], "programs": []},
     {"kind": "cc_input", "pos": [-75, -20], "rot": 0, "id": 148184254890143590, "label": "32-bit write", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -2, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [-75, -28], "rot": 0, "id": 5380287470159678797, "label": "High write en", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -4, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [-75, -36], "rot": 0, "id": 4361069005415532228, "label": "Low write en", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -6, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
