@@ -3,11 +3,11 @@
   "version": 16,
   "custom_id": 6787770100052403499,
   "unused_u32": 0,
-  "gate": 8802,
+  "gate": 9638,
   "delay": 12,
   "menu_visible": true,
   "clock_speed": 10000,
-  "dependencies": [9035350971631905036],
+  "dependencies": [9035350971631905036, 6432843530733850448],
   "description": "",
   "unused_u8": 0,
   "architecture_score": 0,
@@ -84,7 +84,8 @@
     {"kind": "switch_word", "pos": [-17, -5], "rot": 0, "id": 1290471792183949413, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "static_indexer", "pos": [-23, -5], "rot": 0, "id": 2506736698698955813, "label": "", "custom_string": "32", "settings": [32], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "custom", "pos": [-43, -41], "rot": 0, "id": 604567638830038785, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 9035350971631905036, "custom_word_sizes": []},
-    {"kind": "custom", "pos": [-43, -57], "rot": 0, "id": 5460653532261060442, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 9035350971631905036, "custom_word_sizes": []}
+    {"kind": "custom", "pos": [-43, -57], "rot": 0, "id": 5460653532261060442, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 9035350971631905036, "custom_word_sizes": []},
+    {"kind": "custom", "pos": [-30, 5], "rot": 0, "id": 1731760127096582003, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 6432843530733850448, "custom_word_sizes": []}
   ],
   "wires": [
     {"color": 0, "comment": "Low", "start": [-18, -1], "segments": [[4, 3]]},
