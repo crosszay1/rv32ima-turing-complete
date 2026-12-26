@@ -3,7 +3,7 @@
   "version": 16,
   "custom_id": 6432843530733850448,
   "unused_u32": 0,
-  "gate": 772,
+  "gate": 836,
   "delay": 5,
   "menu_visible": true,
   "clock_speed": 10000,
@@ -63,7 +63,7 @@
     {"kind": "static_indexer", "pos": [-67, -16], "rot": 1, "id": 7154651366201464460, "label": "High 32 bits", "custom_string": "32", "settings": [32], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "static_indexer", "pos": [-69, -22], "rot": 2, "id": 3884931056813012847, "label": "Low 32 bits", "custom_string": "3", "settings": [3], "buffer_size": 0, "ui_order": 0, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "concatenator_2", "pos": [-70, -20], "rot": 0, "id": 8854555280646392300, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "cc_input", "pos": [-75, -4], "rot": 0, "id": 3303842305148481090, "label": "64-bit write", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -10, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
+    {"kind": "cc_input", "pos": [-75, -4], "rot": 0, "id": 3303842305148481090, "label": "64-bit write", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -10, "word_size": 64, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
   "wires": [
     {"color": 0, "comment": "", "start": [-48, -19], "segments": [[6, 1]]},
