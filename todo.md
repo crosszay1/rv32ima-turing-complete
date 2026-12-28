@@ -9,7 +9,7 @@ any section number that no longer exists, see the old version: `git show 4c058a8
 ### Status (2026-12-27)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
-and no known bugs are open in it (the unfinished CSR parts have three, §8b). The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
+and no known bugs are open in it (the unfinished CSR parts have one, §8b). The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
 is the board around it (RAM, ports, `CPU core`, `Address decoder`, `Power system` and `UART system`). Components are in `CPU components/...`
 and `Board components/...`. Done since 2026-12-12:
 
@@ -32,7 +32,7 @@ and `Board components/...`. Done since 2026-12-12:
 - UART (§8f), partly done (2026-12-23): key input and the status register are wired. Printed characters leave the
   UART but don't go anywhere yet.
 - CSRs (§8b), started (2026-12-27): `register unit` in `CSR unit parts` stores the CSRs and the privilege bit, and
-  updates `mstatus` and privilege on a trap or MRET. Three bugs are open in it. `CSR unit` itself is only pins and
+  updates `mstatus` and privilege on a trap or MRET. One bug is open in its 64-bit counters. `CSR unit` itself is only pins and
   unwired registers, and isn't in `CPU core` yet.
 
 Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
@@ -41,7 +41,7 @@ Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
 
 1. **Finish the UART (§8f):** try real keys in game, then build the text writer so output shows on the screen.
 2. UART and power-off tests in `tools/regress.py` (§8f)
-3. CSR unit and CSR instructions (§8b): **in progress.** Fix the three `register unit` bugs, add its trap inputs (§8c), then
+3. CSR unit and CSR instructions (§8b): **in progress.** Fix the 64-bit counter bug, add `register unit`'s trap inputs (§8c), then
    build `CSR unit`
 4. Traps and MRET (§8c)
 5. Timer and its interrupt (§8e)
@@ -247,16 +247,10 @@ Still to do:
 and `64-bit reg with highlow IO` inside it. Checked by simulating the Verilog export: the seven CSRs in the table below
 read back what was written, and `mstatus` and privilege are right for a trap from machine and user mode and for MRET.
 
-Bugs to fix first:
+Bug to fix first:
 
-- [ ] **`misa` always reads 0:** in `register unit`, the output of its read switch at (-4, 5) isn't connected to the
-      read bus.
-- [ ] **Writing `misa` overwrites `minstreth`:** the write decoder's `minstreth` wire runs through the `misa` pin at
-      (-50, -33), which joins the two. Route it around the pin.
 - [ ] **Writing a counter's high half corrupts its low half:** in `64-bit reg with highlow IO`, the `Low 32 bits`
       indexer has offset 3 and should have 0. A low half of `0x1000` became `0x200`.
-- [ ] Check in game that `mcycle` counts past 1. `tc2verilog.py` exports the `4-1 n-bit multiplexer` as 1 bit wide, so
-      exported counters stick at 0 or 1. If the game is right, fix the exporter.
 
 To build:
 
@@ -276,7 +270,7 @@ To build:
 - [ ] Build **`CSR unit`** around `register unit`: remove its placeholder registers and wire up its pins.
 - [ ] **Write enable:** `register unit` has none and writes whatever `Write Addr` selects on every tick. Add one, or
       send address 0 when not writing (not a CSR instruction, a cancelled one, or set/clear with `rs1` field 0).
-- [ ] Add the read-only values (`misa` is there but has the bugs above; `0xB00`/`0xB02`/`0xB80`/`0xB82` are built as
+- [ ] Add the read-only values (`misa` is done; `0xB00`/`0xB02`/`0xB80`/`0xB82` are built as
       writable counters; the rest are missing). Writes to the read-only ones are ignored:
   - `0x344` `mip`: bit 7 (MTIP) = the timer's "pending" line (§8e), all other bits 0
   - `0x301` `misa`: the constant `0x40101101` (RV32IMA + user mode)

@@ -282,6 +282,7 @@ class Netlist:
             parent[find(a)] = find(b)
 
         wire_ends = collections.Counter()
+        end_dirs = collections.defaultdict(list)  # which way each wire leaves its end points
         comments = {}
         for w in d["wires"]:
             x, y = w["start"]
@@ -289,6 +290,9 @@ class Netlist:
             for dr, n in w["segments"]:
                 dx, dy = DIR8[dr]
                 x, y = x + dx * n, y + dy * n
+            if w["segments"]:
+                end_dirs[start].append(w["segments"][0][0])
+                end_dirs[(x, y)].append((w["segments"][-1][0] + 4) % 8)
             union(start, (x, y))
             wire_ends[start] += 1
             wire_ends[(x, y)] += 1
@@ -343,10 +347,37 @@ class Netlist:
         for pt, cm in comments.items():
             net = self.nets[roots[find(pt)]]
             net["comment"] = net["comment"] or cm
+        for net in self.nets:
+            self.drop_passed_over(net, end_dirs)
         self.nets = [n for n in self.nets if n["pins"]]
         for ni, net in enumerate(self.nets):
             for ci, pi in net["pins"]:
                 self.comps[ci]["pins"][pi].append(ni)
+
+    def always_on(self, ci, pi):
+        """True for an output that always drives its wire (not a switch or a RAM load port)."""
+        comp = self.comps[ci]
+        kind, name = comp["pins"][pi][:2]
+        if kind != "out" or comp["kind"].startswith("switch_") or comp["kind"] == "load_port":
+            return False
+        return comp["child"] is None or name not in self.iface(comp["child"]).switched
+
+    def drop_passed_over(self, net, end_dirs):
+        """The game splits a wire at every pin it crosses, so a wire that only passes over an
+        output looks connected to it. When another always-on output already drives the wire, the
+        game leaves the crossed one out (seen in game 2026-12-27: CSR register unit, minstreth
+        over misa). Otherwise the crossed output does drive the wire."""
+        hard = [p for p in net["pins"] if self.always_on(*p)]
+        if len(hard) < 2:
+            return
+        for ci, pi in list(hard):
+            name, pt = self.comps[ci]["pins"][pi][1:3]
+            dirs = end_dirs[pt]
+            if len(dirs) == 2 and (dirs[0] - dirs[1]) % 8 == 4 and len(hard) > 1:
+                hard.remove((ci, pi))
+                net["pins"].remove((ci, pi))
+                self.report(self.sch, "wire passes over output '%s' at %s without connecting"
+                            % (name, pt), level="warn")
 
     # -- widths ------------------------------------------------------------
     def resolve_widths(self):
@@ -759,6 +790,7 @@ class Module:
         self.name, self.ports, self.needs_clock = name, ports, needs_clock
         self.iface_ports = iface_ports  # ports as a parent sees them ('A' = set per instance)
         self.generic = generic          # input ports whose width each instance decides
+        self.switched = set()           # output ports driven only by switches, so they can share a wire
 
 
 def prepare_ports(sch):
@@ -845,6 +877,11 @@ def export(paths, root, top=None, libs=(), ram_size=None):
                         comp["mod"] = base
                         continue
                     want = {p[1]: p[3] for p in comp["pins"] if p[0] == "in" and p[1] in base.generic}
+                    # an input with no wire never gets a width: size it like the widest wired one
+                    loose = {p[1] for p in comp["pins"] if p[1] in want and want[p[1]] == "A" and len(p) < 5}
+                    known = [w for w in want.values() if w != "A"]
+                    if known:
+                        want.update((n, max(known)) for n in loose)
                     if any(w == "A" for w in want.values()):
                         continue
                     comp["mod"] = build(comp["child"], want) or base
@@ -874,6 +911,11 @@ def export(paths, root, top=None, libs=(), ram_size=None):
             name = mod_names.take(ident(s.title, "circuit") if not forced else
                                   base_name + "_" + "_".join("%s%d" % kv for kv in sorted(forced.items())))
             mod = Module(name, ports, iface, needs_clock, generic)
+            for port, pin in port_pin.items():
+                if pin[0] == "in" and len(pin) > 4:
+                    drivers = [(ci, pi) for ci, pi in nl.nets[pin[4]]["pins"] if nl.comps[ci]["pins"][pi][0] == "out"]
+                    if drivers and not any(nl.always_on(*d) for d in drivers):
+                        mod.switched.add(port)
             em = Emitter(s, nl, ram_size)
             em.emit()
             note = "" if not forced else "  (widths: %s)" % ", ".join(
