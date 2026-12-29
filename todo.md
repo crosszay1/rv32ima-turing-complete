@@ -6,10 +6,10 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-27)
+### Status (2026-12-28)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
-and no known bugs are open in it (the unfinished CSR parts have one, §8b). The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
+and no known bugs are open in it. The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
 is the board around it (RAM, ports, `CPU core`, `Address decoder`, `Power system` and `UART system`). Components are in `CPU components/...`
 and `Board components/...`. Done since 2026-12-12:
 
@@ -31,9 +31,9 @@ and `Board components/...`. Done since 2026-12-12:
 - Power-off (§8f), done (2026-12-22): storing `0x5555` to `0x11100000`, or the power button, halts the CPU.
 - UART (§8f), partly done (2026-12-23): key input and the status register are wired. Printed characters leave the
   UART but don't go anywhere yet.
-- CSRs (§8b), started (2026-12-27): `register unit` in `CSR unit parts` stores the CSRs and the privilege bit, and
-  updates `mstatus` and privilege on a trap or MRET. One bug is open in its 64-bit counters. `CSR unit` itself is only pins and
-  unwired registers, and isn't in `CPU core` yet.
+- CSRs (§8b), storage done (2026-12-28, `3d8f056`): `register unit` in `CSR unit parts` stores the CSRs and the privilege
+  bit, and handles the register side of traps and MRET. `CSR unit` has its pins and contains `register unit`, but has no
+  wires yet, and isn't in `CPU core`.
 
 Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
 
@@ -41,9 +41,9 @@ Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
 
 1. **Finish the UART (§8f):** try real keys in game, then build the text writer so output shows on the screen.
 2. UART and power-off tests in `tools/regress.py` (§8f)
-3. CSR unit and CSR instructions (§8b): **in progress.** Fix the 64-bit counter bug, add `register unit`'s trap inputs (§8c), then
-   build `CSR unit`
-4. Traps and MRET (§8c)
+3. CSR unit and CSR instructions (§8b): **in progress.** Storage is done; next is the logic in `CSR unit`, then wiring it
+   into `CPU core`
+4. Traps and MRET (§8c): ECALL and MRET first, then the faults
 5. Timer and its interrupt (§8e)
 6. Program loading (rest of §8g)
 
@@ -243,14 +243,10 @@ Still to do:
 
 ## 8b. CSR unit (Zicsr)
 
-**State on 2026-12-27 (`dde27fc`):** the storage is built as `CSR unit parts/register unit`, with `CSR address decoder`
-and `64-bit reg with highlow IO` inside it. Checked by simulating the Verilog export: the seven CSRs in the table below
-read back what was written, and `mstatus` and privilege are right for a trap from machine and user mode and for MRET.
-
-Bug to fix first:
-
-- [ ] **Writing a counter's high half corrupts its low half:** in `64-bit reg with highlow IO`, the `Low 32 bits`
-      indexer has offset 3 and should have 0. A low half of `0x1000` became `0x200`.
+**State on 2026-12-28 (`3d8f056`):** the storage is done: `CSR unit parts/register unit`, with separate read and write
+`CSR address decoder`s and `64-bit reg with highlow IO` inside it. Checked by simulating the Verilog export: reads and
+writes of every CSR, the 64-bit counters (including the carry and the high-half write bug, fixed in `cee2d8d`), the write
+enable, `mip`, `time`/`timeh`, trap entry from machine and user mode, and MRET.
 
 To build:
 
@@ -267,17 +263,19 @@ To build:
   | `0x342` | `mcause` | Why the trap happened |
   | `0x343` | `mtval` | Bad address or instruction |
 
-- [ ] Build **`CSR unit`** around `register unit`: remove its placeholder registers and wire up its pins.
-- [ ] **Write enable:** `register unit` has none and writes whatever `Write Addr` selects on every tick. Add one, or
-      send address 0 when not writing (not a CSR instruction, a cancelled one, or set/clear with `rs1` field 0).
-- [ ] Add the read-only values (`misa` is done; `0xB00`/`0xB02`/`0xB80`/`0xB82` are built as
-      writable counters; the rest are missing). Writes to the read-only ones are ignored:
+- [x] Write enable on `register unit` (`29b3c4d`).
+- [x] Other values (writes to the read-only ones are ignored):
   - `0x344` `mip`: bit 7 (MTIP) = the timer's "pending" line (§8e), all other bits 0
   - `0x301` `misa`: the constant `0x40101101` (RV32IMA + user mode)
-  - `0xC00` / `0xC02` (and `0xB00` / `0xB02`): low 32 bits of a 64-bit instruction counter. High half at `0xC80` /
-    `0xC82` (`0xB80` / `0xB82`). One tick is one instruction, so a single counter covers all of them.
+  - `0x306` `mcounteren`: 3 bits, stored but not used for anything yet
+  - `0xB00` / `0xB02`: low halves of the writable `mcycle` / `minstret` counters, high halves at `0xB80` / `0xB82`.
+    Read-only copies at `0xC00` / `0xC02` / `0xC80` / `0xC82`.
   - `0xC01` / `0xC81`: low / high half of `mtime` (§8e)
-- [ ] Any other CSR reads as 0 and ignores writes. The spec says to trap; this is
+- [ ] Wire up **`CSR unit`**. `register unit` is placed in it, with nothing connected.
+- [ ] **Drive the write enable:** off when the instruction isn't a CSR op, when it's killed (§8c), and for set/clear with
+      `rs1` field 0.
+- [ ] **Drive `64 bit count`:** on for every instruction, off while the CPU is halted.
+- [x] Any other CSR reads as 0 and ignores writes. The spec says to trap; this is
       simpler, and can be tightened later.
 - [x] Add a **privilege** register next to them. Built as 1 bit, inverted: 0 = machine, 1 = user, so it resets to
       machine mode. It isn't a CSR, so
@@ -295,8 +293,13 @@ To build:
   - rd always gets the **old** value
   - CSRRS/CSRRC and their immediate forms don't write the CSR when the `rs1` field is 0
   - `funct3` = 4 is illegal
-- [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now), and don't raise Halt.
+- [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now).
+- [ ] Control unit: **split `Halt`**. It's `SYSTEM OR unknown opcode` now. SYSTEM must stop halting, and
+      `unknown opcode OR BAD_LOW` becomes `CSR unit`'s `ILLEGAL_OP`.
 - [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken).
+- [ ] Optional, privilege checks: trap (cause 2) when user mode accesses a machine CSR (address bits 9:8 ≠ 0) or runs MRET,
+      and when it reads a counter that `mcounteren` doesn't allow. Nothing stops these now. Only needed to protect against
+      untrusted user code.
 
 ## 8c. Traps and MRET
 
@@ -307,8 +310,8 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
   | `mcause` | When | `mtval` |
   |---|---|---|
   | `0x80000007` | Timer interrupt (§8e) | 0 |
-  | 0 | Misaligned jump target (`BAD_JMP`, §8a) | the target |
-  | 1 | PC outside RAM | the PC |
+  | 0 | Misaligned jump target (`BAD_PC`, §8a) | the target |
+  | 1 | PC outside RAM (`NOT PC[31]`; no pin for it) | the PC |
   | 2 | Illegal instruction | the instruction |
   | 3 | EBREAK (`0x00100073`) | the PC |
   | 4 | Misaligned load or LR (`BAD_MEM`, §8a) | the address |
@@ -320,26 +323,30 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
   If several apply, the timer interrupt wins, then cause 1, then the rest. For
   misaligned and missing at once, pick either.
-- [ ] **Trap inputs on `register unit`:** add pins for the PC, cause and value, a mux in front of each of `mepc`, `mcause`
-      and `mtval`, and OR `TRAP` into their save pins. `TRAP` only updates `mstatus` and privilege so far.
-- [ ] **On a trap**, on the same clock edge (the `mstatus` and privilege parts are built in `register unit`):
+- [x] **Trap inputs on `register unit`:** `Trap PC`, `Trap cause` and `Trap value` go into `mepc`, `mcause` and `mtval`.
+- [ ] **On a trap**, on the same clock edge (all but the PC is built in `register unit`,
+      once `CSR unit` drives its trap pins):
   - `mepc` = the **current** PC (not PC+4; the handler adds 4 itself after an ECALL)
   - `mcause` and `mtval` from the table
   - `mstatus`: MPIE = old MIE, MIE = 0, MPP = old privilege
   - privilege = machine (the bit is 0, §8b)
   - PC = `mtvec` with bits 1:0 cleared
-- [ ] **Turn the §8a faults into traps:** send their signals here instead of to `HOLD`.
+- [ ] **Turn the §8a faults into traps:** send their signals here instead of to `HOLD`, and
+      keep them from setting the `ERROR` register.
 - [ ] **Cancel the trapped instruction:** reuse §8a's write blocking and extend it. No register write, memory write,
       reservation change, CSR instruction write or I/O access. Otherwise an interrupted instruction runs twice.
+      This is the `KILL` output. It can't be `HOLD`, which also freezes the PC. LR/SC reservation changes aren't gated by
+      anything today.
 - [ ] **MRET** (`0x30200073`; the `mstatus` and privilege parts are built in `register unit`): PC = `mepc`, MIE = MPIE, MPIE = 1, privilege = MPP, MPP = 0.
 - [ ] **WFI** (`0x10500073`): make it a NOP, which the spec allows.
 - [ ] Illegal instructions: at minimum, trap on any opcode not listed in §1 (including §8a's `BAD_LOW`) and on any
       other SYSTEM encoding.
 - [ ] PC input: add `mtvec` and `mepc` as sources in front of `Ovrw Value`, with a trap or MRET forcing
-      `Ovrw Trigger` on.
+      `Ovrw Trigger` on (`REDIRECT` and `REDIRECT_PC`). `mtvec` and `mepc` come out of `register unit` as 30 bits, so shift
+      them left by 2. Put the mux after the `BAD_PC` check, or it makes a loop.
 - [ ] Take ECALL and EBREAK off Halt. Halt then comes only from the power-off register (§8f).
 - [ ] Watch for a new circular dependency: don't swap out the fetched instruction when a trap fires. Let it decode and
-      block its writes.
+      block its writes. Compute the faults from signals before `KILL` is applied (`MEM_ACCESS` already is).
 
 ## 8d. Memory map and address decoder
 
@@ -375,6 +382,8 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
       `0x80000400` and so on.
 
 ## 8e. Timer
+
+Nothing is built yet, and the address decoder's `TIMER` output isn't connected. `CSR unit` takes `TIME` and `MITP` as inputs.
 
 - [ ] **`mtime`**: a 64-bit counter. Add 1 every tick, so time is measured in instructions.
 - [ ] **`mtimecmp`**: a 64-bit register written as two 32-bit halves. Reset it to all ones so nothing fires at boot.
@@ -420,6 +429,7 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
 - [ ] Add CSRRW/S/C, CSRRWI/SI/CI, MRET and WFI to `CPU+Board/spec.isa` (and its copy `CPU core/spec.isa`). They
       only have FENCE and ECALL-style instructions now.
+- [ ] Add CSRs and traps to the model in `tools/regress.py`. It still expects every SYSTEM instruction to halt.
 - [x] `tc2verilog.py` exports a board with the push button and the keyboard (input event part). Both are left out, so the
       button is never pressed and no key is ever waiting.
 
