@@ -32,8 +32,8 @@ and `Board components/...`. Done since 2026-12-12:
 - UART (§8f), partly done (2026-12-23): key input and the status register are wired. Printed characters leave the
   UART but don't go anywhere yet.
 - CSRs (§8b), storage done (2026-12-28, `3d8f056`): `register unit` in `CSR unit parts` stores the CSRs and the privilege
-  bit, and handles the register side of traps and MRET. `CSR unit` has its pins and contains `register unit`, but has no
-  wires yet, and isn't in `CPU core`.
+  bit, and handles the register side of traps and MRET. `CSR unit` is in `CPU core` and makes the halt decision
+  (2026-12-29, §8a), but `register unit` inside it isn't wired up yet.
 
 Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
 
@@ -210,6 +210,15 @@ What the CPU did on 2026-12-17, before these commits (rows marked **Now halts** 
 | `jalr` to address 6 | jumped there and wrote the link register. **Now halts.** |
 | Branch with `funct3` = 2 | **not caught**: not taken, keeps going |
 
+**Moved (2026-12-29):** the halt decision is now in `CSR unit`. Behaviour is unchanged. The names below are from before the move.
+
+- In `CSR unit`: `BAD_LOW` (from `INSTRUCTION`), `UNHANDLED = BAD_LOW OR BAD_PC OR BAD_MEM OR BAD_ADDR`, and
+  `STOP = KILL = UNHANDLED OR ILLEGAL_OP OR HOLD`.
+- Still in `CPU core`: the `BAD_PC` and `BAD_MEM` checks, and the `ERROR` register, which latches `UNHANDLED`. The unit's
+  `HOLD` input is the core's `HOLD` pin OR `ERROR`.
+- `STOP` goes to the PC's `HOLD`. `KILL` goes to the Control unit's `REG/MEM HOLD` and blocks `Read_enable`.
+- `ILLEGAL_OP` is the Control unit's whole `Halt` for now, so it includes SYSTEM (§8b splits it).
+
 Still to do:
 
 - [x] **Misaligned access** (built 2026-12-19, in `CPU core`):
@@ -271,7 +280,8 @@ To build:
   - `0xB00` / `0xB02`: low halves of the writable `mcycle` / `minstret` counters, high halves at `0xB80` / `0xB82`.
     Read-only copies at `0xC00` / `0xC02` / `0xC80` / `0xC82`.
   - `0xC01` / `0xC81`: low / high half of `mtime` (§8e)
-- [ ] Wire up **`CSR unit`**. `register unit` is placed in it, with nothing connected.
+- [ ] Wire up **`register unit`** inside `CSR unit`. `CSR unit` is in `CPU core`, but its `PC`, `RS1`, `ADDRESS`,
+      `TARGET`, `IS_LR`, `TIME` and `MITP` inputs and its `CSR_DATA` and `REDIRECT` outputs aren't connected yet.
 - [ ] **Drive the write enable:** off when the instruction isn't a CSR op, when it's killed (§8c), and for set/clear with
       `rs1` field 0.
 - [ ] **Drive `64 bit count`:** on for every instruction, off while the CPU is halted.
@@ -295,7 +305,7 @@ To build:
   - `funct3` = 4 is illegal
 - [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now).
 - [ ] Control unit: **split `Halt`**. It's `SYSTEM OR unknown opcode` now. SYSTEM must stop halting, and
-      `unknown opcode OR BAD_LOW` becomes `CSR unit`'s `ILLEGAL_OP`.
+      only `unknown opcode` goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
 - [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken).
 - [ ] Optional, privilege checks: trap (cause 2) when user mode accesses a machine CSR (address bits 9:8 ≠ 0) or runs MRET,
       and when it reads a counter that `mcounteren` doesn't allow. Nothing stops these now. Only needed to protect against

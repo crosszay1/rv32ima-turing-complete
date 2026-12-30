@@ -79,7 +79,6 @@ BUILD = ROOT / "build" / "regress"
 TOP = "CPU+Board"                # schematic exported as the top module (folder name)
 TOP_MODULE = "CPU_Board"         # its Verilog module name
 CORE_MODULE = "CPU_core"         # the core inside TOP (holds everything but the RAM)
-REGFILE_MODULE = "register_unit"
 PC_MODULE = "PC_register_and_counter"
 
 RAM_SIZE = 1 << 16               # export size (--ram-size); the export wraps addresses
@@ -1269,6 +1268,16 @@ def instance_of(body, module, where):
     return found[0]
 
 
+def regfile_module(src):
+    """The register file's module name. CSR unit has a "register unit" too, so the export
+    numbers one of them; the register file is the one that holds Reg_1_out..Reg_31_out."""
+    found = [n for n in re.findall(r"^module (\w+) \(", src, re.M)
+             if re.search(r"reg \[31:0\] Reg_31_out;", module_body(src, n))]
+    if len(found) != 1:
+        raise SystemExit(f"regress: expected one register file in the export, found {found}")
+    return found[0]
+
+
 def dut_expr(expr):
     """A Verilog expression from TOP's body, with its nets referred to from the testbench."""
     return re.sub(r"(?<![\w'.])([A-Za-z_]\w*)", r"dut.\1", expr.strip())
@@ -1350,12 +1359,13 @@ def build_testbench(vsrc):
         raise SystemExit(f"regress: RAM size in the export ({widths}) isn't {RAM_SIZE}")
     core_i = instance_of(top, CORE_MODULE, TOP)
     core = module_body(vsrc, CORE_MODULE)
-    rf_i = instance_of(core, REGFILE_MODULE, CORE_MODULE)
+    regfile = regfile_module(vsrc)
+    rf_i = instance_of(core, regfile, CORE_MODULE)
     pc_i = instance_of(core, PC_MODULE, CORE_MODULE)
-    rf_body = module_body(vsrc, REGFILE_MODULE)
+    rf_body = module_body(vsrc, regfile)
     regs = {int(n): f"Reg_{n}_out" for n in re.findall(r"reg \[31:0\] Reg_(\d+)_out;", rf_body)}
     if sorted(regs) != list(range(1, 32)):
-        raise SystemExit(f"regress: {REGFILE_MODULE} should hold Reg_1_out..Reg_31_out, found "
+        raise SystemExit(f"regress: {regfile} should hold Reg_1_out..Reg_31_out, found "
                          f"{sorted(regs)}")
     core_p = f"dut.{core_i}"
     rf_p = f"{core_p}.{rf_i}"
