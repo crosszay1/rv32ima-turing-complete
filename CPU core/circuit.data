@@ -3,7 +3,7 @@
   "version": 16,
   "custom_id": 280587675687891374,
   "unused_u32": 0,
-  "gate": 278286,
+  "gate": 278893,
   "delay": 5893,
   "menu_visible": true,
   "clock_speed": 100000,
@@ -154,7 +154,7 @@
     {"kind": "cc_input", "pos": [-59, -76], "rot": 0, "id": 2077077460363058135, "label": "READ_DATA", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -8, "word_size": 32, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_output", "pos": [115, -119], "rot": 0, "id": 4114633770977187747, "label": "MEM_ACCESS", "custom_string": "", "settings": [0], "buffer_size": 0, "ui_order": -56, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [-59, -84], "rot": 0, "id": 2799936334148520943, "label": "ERROR IN", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -10, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
-    {"kind": "custom", "pos": [69, 92], "rot": 0, "id": 2932211122140641857, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 3581790621349144704, "custom_word_sizes": []},
+    {"kind": "custom", "pos": [71, 92], "rot": 0, "id": 2932211122140641857, "label": "", "custom_string": "", "settings": [], "buffer_size": 0, "ui_order": 0, "word_size": 8, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": [], "custom_id": 3581790621349144704, "custom_word_sizes": []},
     {"kind": "cc_input", "pos": [-59, -44], "rot": 0, "id": 5650458456844961960, "label": "TIME", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -12, "word_size": 64, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []},
     {"kind": "cc_input", "pos": [-59, -36], "rot": 0, "id": 9052923566399025594, "label": "MITP", "custom_string": "", "settings": [2], "buffer_size": 0, "ui_order": -14, "word_size": 1, "immutable": false, "cost": [-1, 0], "little_endian": false, "init_data": "zeroes", "linked": [], "programs": []}
   ],
@@ -571,9 +571,8 @@
     {"color": 4, "comment": "", "start": [-56, -84], "segments": [[0, 6]]},
     {"color": 1, "comment": "", "start": [-56, -68], "segments": [[0, 8]]},
     {"color": 1, "comment": "", "start": [62, 100], "segments": [[6, 9]]},
-    {"color": 8, "comment": "", "start": [70, 82], "segments": [[0, 1]]},
-    {"color": 8, "comment": "STOP", "start": [70, 83], "segments": [[0, 6]]},
-    {"color": 4, "comment": "", "start": [70, 84], "segments": [[0, 3]]},
+    {"color": 8, "comment": "STOP", "start": [72, 83], "segments": [[0, 4]]},
+    {"color": 4, "comment": "", "start": [72, 84], "segments": [[0, 1]]},
     {"color": 4, "comment": "", "start": [65, 107], "segments": [[6, 3], [0, 1]]},
     {"color": 7, "comment": "", "start": [66, 101], "segments": [[2, 2]]},
     {"color": 6, "comment": "", "start": [72, 104], "segments": [[6, 3], [4, 3]]},
@@ -611,8 +610,7 @@
     {"color": 4, "comment": "", "start": [65, 107], "segments": [[3, 1], [4, 2]]},
     {"color": 3, "comment": "", "start": [49, 107], "segments": [[2, 13]]},
     {"color": 3, "comment": "", "start": [49, 120], "segments": [[4, 5]]},
-    {"color": 8, "comment": "KILL", "start": [71, 79], "segments": [[4, 116]]},
-    {"color": 8, "comment": "KILL", "start": [71, 82], "segments": [[6, 3]]},
+    {"color": 8, "comment": "KILL", "start": [-45, 79], "segments": [[0, 106]]},
     {"color": 8, "comment": "", "start": [-45, 79], "segments": [[2, 19]]},
     {"color": 5, "comment": "", "start": [61, 82], "segments": [[0, 2]]},
     {"color": 5, "comment": "", "start": [61, 80], "segments": [[2, 2]]},
@@ -644,6 +642,10 @@
     {"color": 4, "comment": "", "start": [61, 97], "segments": [[6, 8]]},
     {"color": 1, "comment": "", "start": [16, 95], "segments": [[0, 47]]},
     {"color": 1, "comment": "", "start": [16, 124], "segments": [[6, 29]]},
-    {"color": 1, "comment": "", "start": [-52, 124], "segments": [[0, 68]]}
+    {"color": 1, "comment": "", "start": [-52, 124], "segments": [[0, 68]]},
+    {"color": 8, "comment": "", "start": [61, 77], "segments": [[2, 2]]},
+    {"color": 8, "comment": "KILL", "start": [73, 77], "segments": [[4, 12]]},
+    {"color": 8, "comment": "", "start": [73, 82], "segments": [[6, 5]]},
+    {"color": 8, "comment": "", "start": [72, 82], "segments": [[0, 1]]}
   ]
 }
