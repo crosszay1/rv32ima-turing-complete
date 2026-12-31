@@ -6,7 +6,7 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-29)
+### Status (2026-12-30)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
 and no known bugs are open in it. The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
@@ -36,6 +36,8 @@ and `Board components/...`. Done since 2026-12-12:
 - CSR operations (§8b), built inside `CSR unit` (2026-12-29, `dcb5910`): all six work when the unit is simulated alone.
   `CSR unit` is in `CPU core` and makes the halt decision (§8a). Programs can't use CSRs yet: SYSTEM instructions still
   halt, and the old value doesn't reach rd.
+- CSR instructions in the test model (§8h), done (2026-12-30, `7d07fc2`): `tools/regress.py` starts testing them by itself
+  once `CSR_DATA` is connected in `CPU core`.
 
 Not handled yet: newline on the screen, CSR instructions in the whole CPU, traps and the timer (§8).
 
@@ -44,7 +46,8 @@ Not handled yet: newline on the screen, CSR instructions in the whole CPU, traps
 1. **Finish the UART (§8f):** try real keys in game, then handle newline, backspace and a full screen.
 2. Simulated keyboard in `tools/regress.py` (§8f)
 3. CSR unit and CSR instructions (§8b): **in progress.** `CSR unit`'s side is done. Next, in the Control unit and
-   `Datapath`: split `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler and the test model (§8h)
+   `Datapath`: split `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler (§8h). The test
+   model is ready
 4. Traps and MRET (§8c): ECALL and MRET first, then the faults
 5. Timer and its interrupt (§8e)
 6. Program loading (rest of §8g)
@@ -76,6 +79,14 @@ Alongside that: the in-game tests in Part 2.
 ---
 
 ## 0. Simulation results
+
+### 2026-12-30, commit `7d07fc2`
+
+`tools/regress.py` passes locally, 240/240 in the default run. CSR instructions are in the model now, but they're still
+expected to halt, because `CSR_DATA` isn't connected in `CPU core`.
+
+**`CSR unit` cleanup** (`1763943`, `d351761`): the unit from before (`1bf47f3`) and the current one gave the same outputs on
+all 200,000 ticks of random inputs (one-off simulation of the Verilog exports).
 
 ### 2026-12-29, commit `1bf47f3`
 
@@ -303,7 +314,7 @@ To build:
 - [x] **Drive `64 bit count`:** `NOT KILL`, so on for every instruction and off while the CPU is halted.
       Once traps exist, `KILL` also turns on for a trapped instruction, so `mcycle` will skip that tick too. It
       should count it; `minstret` shouldn't.
-- [ ] Delete the unconnected 8-bit delay line in `CSR unit`.
+- [x] Delete the unconnected 8-bit delay line in `CSR unit` (`1763943`).
 - [x] Any other CSR reads as 0 and ignores writes. The spec says to trap; this is
       simpler, and can be tightened later.
 - [x] Add a **privilege** register next to them. Built as 1 bit, inverted: 0 = machine, 1 = user, so it resets to
@@ -326,7 +337,8 @@ To build:
 - [ ] Control unit: **split `Halt`**. It's `SYSTEM OR unknown opcode` now. SYSTEM must stop halting, and
       only `unknown opcode` goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
 - [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken), and
-      connect `CSR_DATA` to it in `CPU core`.
+      connect `CSR_DATA` to it in `CPU core`. That connection also makes `tools/regress.py` expect CSR instructions
+      to run, so do the two Control unit items above in the same commit, or CI fails.
 - [ ] Optional, privilege checks: trap (cause 2) when user mode accesses a machine CSR (address bits 9:8 ≠ 0) or runs MRET,
       and when it reads a counter that `mcounteren` doesn't allow. Nothing stops these now. Only needed to protect against
       untrusted user code.
@@ -463,7 +475,10 @@ Nothing is built yet, and the address decoder's `TIMER` output isn't connected. 
 
 - [ ] Add CSRRW/S/C, CSRRWI/SI/CI, MRET and WFI to `CPU+Board/spec.isa` (and its copy `CPU core/spec.isa`). They
       only have FENCE and ECALL-style instructions now.
-- [ ] Add CSRs and traps to the model in `tools/regress.py`. It still expects every SYSTEM instruction to halt.
+- [x] Add the CSRs and all six CSR instructions to the model in `tools/regress.py` (`7d07fc2`). `--csr auto` (the default)
+      tests them once `CSR_DATA` is connected in `CPU core`; `--csr on` / `off` overrides that.
+- [ ] Add traps, MRET and WFI to the model (§8c). It still expects ECALL, EBREAK, MRET and WFI to halt.
+- [ ] Add `time` / `timeh` and a pending `mip` to the model once the timer exists (§8e).
 - [x] `tc2verilog.py` exports a board with the push button and the keyboard (input event part). Both are left out, so the
       button is never pressed and no key is ever waiting.
 
