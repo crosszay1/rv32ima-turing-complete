@@ -46,7 +46,7 @@ Not handled yet: newline on the screen, CSR instructions in the whole CPU, traps
 1. **Finish the UART (§8f):** try real keys in game, then handle newline, backspace and a full screen.
 2. Simulated keyboard in `tools/regress.py` (§8f)
 3. CSR unit and CSR instructions (§8b): **in progress.** `CSR unit`'s side is done. Next, in the Control unit and
-   `Datapath`: split `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler (§8h). The test
+   `Datapath`: take CSR instructions off `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler (§8h). The test
    model is ready
 4. Traps and MRET (§8c): ECALL and MRET first, then the faults
 5. Timer and its interrupt (§8e)
@@ -241,7 +241,7 @@ What the CPU did on 2026-12-17, before these commits (rows marked **Now halts** 
 - Still in `CPU core`: the `BAD_PC` and `BAD_MEM` checks, and the `ERROR` register, which latches `UNHANDLED`. The unit's
   `HOLD` input is the core's `HOLD` pin OR `ERROR`.
 - `STOP` goes to the PC's `HOLD`. `KILL` goes to the Control unit's `REG/MEM HOLD` and blocks `Read_enable`.
-- `ILLEGAL_OP` is the Control unit's whole `Halt` for now, so it includes SYSTEM (§8b splits it).
+- `ILLEGAL_OP` is the Control unit's whole `Halt` for now, so it includes SYSTEM (§8b takes CSR instructions off it, §8c the rest).
 
 Still to do:
 
@@ -333,9 +333,11 @@ To build:
   - rd always gets the **old** value
   - CSRRS/CSRRC and their immediate forms don't write the CSR when the `rs1` field is 0
   - `funct3` = 4 is illegal (it writes nothing now; trapping on it is part of §8c)
-- [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now).
-- [ ] Control unit: **split `Halt`**. It's `SYSTEM OR unknown opcode` now. SYSTEM must stop halting, and
-      only `unknown opcode` goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
+- [ ] Control unit: turn on RegWrite for CSR instructions, `SYSTEM AND funct3[1:0] ≠ 0` (it's off for all of SYSTEM now).
+- [ ] Control unit: **take CSR instructions off `Halt`**. It's `SYSTEM OR unknown opcode` now. Make it
+      `unknown opcode OR (SYSTEM AND funct3[1:0] = 0)`. ECALL, EBREAK, MRET, WFI and the illegal `funct3` = 4 must
+      keep halting until traps exist (§8c): every `tools/regress.py` program ends with an ECALL that has to halt.
+      `Halt` still goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
 - [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken), and
       connect `CSR_DATA` to it in `CPU core`. That connection also makes `tools/regress.py` expect CSR instructions
       to run, so do the two Control unit items above in the same commit, or CI fails.
@@ -386,7 +388,7 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 - [ ] PC input: add `mtvec` and `mepc` as sources in front of `Ovrw Value`, with a trap or MRET forcing
       `Ovrw Trigger` on (`REDIRECT` and `REDIRECT_PC`). `mtvec` and `mepc` come out of `register unit` as 30 bits, so shift
       them left by 2. Put the mux after the `BAD_PC` check, or it makes a loop.
-- [ ] Take ECALL and EBREAK off Halt. Halt then comes only from the power-off register (§8f).
+- [ ] Take the rest of SYSTEM (ECALL, EBREAK, MRET, WFI, `funct3` = 4) off Halt. Halt then comes only from the power-off register (§8f).
 - [ ] Watch for a new circular dependency: don't swap out the fetched instruction when a trap fires. Let it decode and
       block its writes. Compute the faults from signals before `KILL` is applied (`MEM_ACCESS` already is).
 
