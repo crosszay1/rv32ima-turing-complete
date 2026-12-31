@@ -22,6 +22,12 @@ Memory maps (--map)
           (cut down to the RAM size), no address faults. The I/O block and the addr kind
           are left out.
 
+CSR instructions (--csr)
+  auto    The default: on if CSR unit's CSR_DATA output goes anywhere in CPU core, else off.
+  on      CSRRW/S/C and CSRRWI/SI/CI run (todo.md section 8b): normal programs use them, and
+          read every CSR back at the end. The rest of SYSTEM still halts (no traps yet).
+  off     Every SYSTEM instruction halts, as before CSR unit was wired to the writeback.
+
 Suites
   normal  Random programs that use every RV32IMA instruction: ALU and M ops with edge-case
           operands, loads/stores at every aligned offset, AMOs, LR/SC success and failure,
@@ -39,7 +45,8 @@ Suites
             jump     misaligned target of a taken branch, JAL, JALR  -> ERROR
             word     instruction whose low bits aren't 11 (0, 8, ...) -> ERROR
             illegal  unknown opcode with low bits 11 (0xFFFFFFFF...) -> halt, no ERROR
-            system   ECALL, EBREAK, CSR*, MRET, WFI                  -> halt, no ERROR
+            system   ECALL, EBREAK, MRET, WFI, other SYSTEM words    -> halt, no ERROR
+                     (CSR* too with --csr off)
   device  The UART and power-off (mmio only). Every tick also checks the writes into the
           screen's text RAM, and the end of each program checks the whole screen. The seed
           picks the kind:
@@ -51,7 +58,7 @@ Suites
           Only visible characters are printed: newline and backspace aren't defined yet.
 
 The model encodes the behaviour the CPU is meant to have (todo.md sections 8a and 8d).
-When the design changes (CSRs, traps, devices), change the model here in the same commit.
+When the design changes (traps, timer, devices), change the model here in the same commit.
 
 On a failure the program listing, image and a side-by-side trace go to
 build/regress/failures/<suite>[-<kind>]-<seed>/, and the exit code is 1.
@@ -112,6 +119,19 @@ UART_DATA, UART_STATUS = 0x10000000, 0x10000005
 UART_READY = 0x60                            # status with no key waiting
 POWER_OFF, POWER_OFF_CODE = 0x11100000, 0x5555
 SCREEN_CELLS = 96 * 40                       # characters in the text RAM, one byte each
+
+
+# CSRs (section 8b). Address -> the bits that are stored; the others read 0.
+CSR_BITS = {0x300: 0xFFFFFFFF, 0x304: 0x00000080, 0x305: 0xFFFFFFFC, 0x306: 0x00000007,
+            0x340: 0xFFFFFFFF, 0x341: 0xFFFFFFFC, 0x342: 0x8000000F, 0x343: 0xFFFFFFFF}
+CSR_CONST = {0x301: 0x40101101, 0x344: 0}      # misa; mip (no timer yet, so never pending)
+CSR_COUNTERS = {0xB00: ("mcycle", 0), 0xB80: ("mcycle", 32),       # address: (counter, shift)
+                0xB02: ("minstret", 0), 0xB82: ("minstret", 32)}
+CSR_COUNTER_COPIES = {a + 0x100: c for a, c in CSR_COUNTERS.items()}       # read-only
+CSR_TIME = {0xC01, 0xC81}                      # not tested until the timer (8e) drives TIME
+CSR_KNOWN = [*CSR_BITS, *CSR_CONST, *CSR_COUNTERS, *CSR_COUNTER_COPIES]
+CSR_NAMES = {1: "csrrw", 2: "csrrs", 3: "csrrc", 5: "csrrwi", 6: "csrrsi", 7: "csrrci"}
+CSR_ON = False                                 # do CSR instructions run? set by prepare()
 
 
 def use_map(name):
@@ -281,6 +301,8 @@ def disasm(w, pc=None):
         return f"{name}{sfx} x{rd}, x{rs2}, (x{rs1})"
     if op == OP_FENCE:
         return "fence.i" if f3 == 1 else "fence"
+    if op == OP_SYSTEM and f3 in CSR_NAMES:
+        return f"{CSR_NAMES[f3]} x{rd}, 0x{w >> 20:x}, {rs1 if f3 & 4 else f'x{rs1}'}"
     if op == OP_SYSTEM:
         return {0x00000073: "ecall", 0x00100073: "ebreak", 0x30200073: "mret",
                 0x10500073: "wfi"}.get(w, f"system 0x{w:08x}")
@@ -333,6 +355,32 @@ class Model:
         self.screen = bytearray(SCREEN_CELLS)
         self.cursor = 0
         self.powered_off = False
+        self.csr = dict.fromkeys(CSR_BITS, 0)
+        self.counters = {"mcycle": 0, "minstret": 0}
+
+    def csr_read(self, a):
+        if a in CSR_TIME:
+            raise ModelError(f"read of the timer CSR 0x{a:x}")
+        if a in self.csr:
+            return self.csr[a]
+        if a in CSR_COUNTERS or a in CSR_COUNTER_COPIES:
+            name, shift = CSR_COUNTERS.get(a) or CSR_COUNTER_COPIES[a]
+            return (self.counters[name] >> shift) & MASK
+        return CSR_CONST.get(a, 0)                 # a CSR that doesn't exist reads 0
+
+    def count(self, csr_write):
+        """The end of an instruction that ran: apply its CSR write, (address, value) or
+        None, and count it. A counter that is written doesn't count on that tick."""
+        a, v = csr_write or (None, None)
+        written = CSR_COUNTERS.get(a)
+        for name in self.counters:
+            if not written or written[0] != name:
+                self.counters[name] = (self.counters[name] + 1) & (1 << 64) - 1
+        if written:
+            name, shift = written
+            self.counters[name] = self.counters[name] & ~(MASK << shift) | v << shift
+        elif a in self.csr:
+            self.csr[a] = v & CSR_BITS[a]          # writes to any other CSR are ignored
 
     def off(self, a):
         return (a - RAM_BASE) & self.amask
@@ -375,6 +423,7 @@ class Model:
         nxt = (pc + 4) & MASK
         val = None
         stores = {}
+        csr_write = None
 
         def bad_target(target):
             return target & 3 != 0
@@ -484,8 +533,15 @@ class Model:
                 stores = {(addr + i) & MASK: (new >> (8 * i)) & 0xFF for i in range(4)}
         elif op == OP_FENCE:
             pass                                   # FENCE / FENCE.I: no-op on one hart
+        elif op == OP_SYSTEM and CSR_ON and f3 in CSR_NAMES:
+            addr = w >> 20
+            val = self.csr_read(addr)
+            x = rs1 if f3 & 4 else a
+            new = {1: x, 2: val | x, 3: val & ~x & MASK}[f3 & 3]
+            if f3 & 3 == 1 or rs1 != 0:            # set/clear with rs1 field 0 only reads
+                csr_write = (addr, new)
         elif op == OP_SYSTEM:
-            return halt("halt", "SYSTEM instruction")   # until the CSR unit (8b) and traps (8c)
+            return halt("halt", "SYSTEM instruction")   # until traps (8c)
         else:
             return halt("halt", "illegal opcode")
 
@@ -497,6 +553,7 @@ class Model:
         t.stores = {self.off(addr): byte for addr, byte in stores.items()}
         for o, byte in t.stores.items():
             self.mem[o] = byte
+        self.count(csr_write)
         self.pc = nxt
         return t
 
@@ -809,6 +866,26 @@ class Gen:
             self.asm.emit(enc_amo("sc.w", self.rd(), rb, self.src()))
         self.protected.discard(rb)
 
+    def csr(self):
+        """1-4 CSR instructions, mostly on one CSR, so writes are often read back."""
+        rng = self.rng
+        one = rng.choice(CSR_KNOWN)
+        for _ in range(rng.choice([1, 2, 3, 4])):
+            r = rng.random()
+            addr = one if r < 0.8 else rng.choice(CSR_KNOWN) if r < 0.95 else rng.getrandbits(12)
+            if addr in CSR_TIME:
+                addr = one
+            rs1 = 0 if rng.random() < 0.15 else self.src()
+            rd = self.rd()
+            if rs1 and rs1 not in self.protected and rng.random() < 0.1:
+                rd = rs1                       # swap: both must see the old value
+            self.asm.emit(enc_i(addr, rs1, rng.choice(list(CSR_NAMES)), rd, OP_SYSTEM))
+
+    def csr_readback(self):
+        """Reads every CSR, so a wrong write that no program noticed still shows up."""
+        for addr in CSR_KNOWN:
+            self.asm.emit(enc_i(addr, 0, 2, self.rd(False), OP_SYSTEM))
+
     def io(self):
         """Loads, stores, LR/SC and AMOs at I/O addresses that stay unused once the UART,
         timer and power-off exist (IO_UNUSED): loads read 0, stores change nothing. mmio
@@ -960,12 +1037,14 @@ class Gen:
 
     BLOCKS = [("alu", 30), ("setreg", 6), ("mem", 18), ("amo", 6), ("lrsc", 5),
               ("branch", 10), ("loop", 5), ("jal_fwd", 3), ("backjump", 2), ("call", 3),
-              ("jalr_fwd", 3), ("negctl", 2), ("mext_edge", 2), ("fence", 1), ("io", 3)]
+              ("jalr_fwd", 3), ("negctl", 2), ("mext_edge", 2), ("fence", 1), ("io", 3),
+              ("csr", 6)]
     MMIO_ONLY_BLOCKS = {"io"}
 
     def block(self, depth=0):
         names = [n for n, _ in self.BLOCKS if not (depth >= 2 and n in ("loop", "call", "backjump"))
-                 and not (MAP != "mmio" and n in self.MMIO_ONLY_BLOCKS)]
+                 and not (MAP != "mmio" and n in self.MMIO_ONLY_BLOCKS)
+                 and not (n == "csr" and not CSR_ON)]
         weights = [w for n, w in self.BLOCKS if n in names]
         name = self.rng.choices(names, weights)[0]
         fn = getattr(self, name)
@@ -1171,6 +1250,8 @@ class Gen:
                         self.src(), rng.choice([1, 2, 3, 5, 6, 7]), self.rd(), OP_SYSTEM)
             w = rng.choice([0x00000073, 0x00100073, 0x30200073, 0x10500073, csr,
                             (rng.getrandbits(25) << 7) | OP_SYSTEM])
+            if CSR_ON and (w >> 12) & 3:       # a CSR instruction, which would run
+                w &= ~(3 << 12)                # funct3 0 or 4: not one
             pc = asm.pc
             asm.emit(w)
             return pc, "halt"
@@ -1191,6 +1272,8 @@ def generate(seed, suite, kind=None):
         target = rng.randrange(250, 900)
         while len(g.asm.items) < target:
             g.block()
+        if CSR_ON:
+            g.csr_readback()
     elif suite == "device":
         fault_pc, expect = g.device(kind)
     else:
@@ -1276,6 +1359,15 @@ def regfile_module(src):
     if len(found) != 1:
         raise SystemExit(f"regress: expected one register file in the export, found {found}")
     return found[0]
+
+
+def csr_wired(src):
+    """Does CSR unit's CSR_DATA go anywhere in the core? Until it does, no CSR value can
+    reach rd, and CSR instructions are meant to halt."""
+    core = module_body(src, CORE_MODULE)
+    pin = re.search(r"\.CSR_DATA\((\w+)\)", core)
+    # The net's declaration and the pin itself are two mentions; any more is a use.
+    return bool(pin) and len(re.findall(r"\b%s\b" % re.escape(pin.group(1)), core)) > 2
 
 
 def dut_expr(expr):
@@ -1381,6 +1473,7 @@ def run(cmd, **kw):
 
 
 def prepare(args):
+    global CSR_ON
     BUILD.mkdir(parents=True, exist_ok=True)
     vfile = BUILD / "v0.v"
     if args.verilog:
@@ -1402,6 +1495,10 @@ def prepare(args):
             for line in log[:-1]:
                 print("  " + line)
     vsrc = vfile.read_text()
+    CSR_ON = csr_wired(vsrc) if args.csr == "auto" else args.csr == "on"
+    print(f"CSR instructions: {'run' if CSR_ON else 'halt'} (--csr {args.csr}"
+          + (", CSR_DATA isn't connected in CPU core)" if args.csr == "auto" and not CSR_ON
+             else ")"))
     tb = BUILD / "regress_tb.v"
     tb.write_text(build_testbench(vsrc))
     if shutil.which("iverilog") is None or shutil.which("vvp") is None:
@@ -1614,6 +1711,9 @@ def main():
     ap.add_argument("--map", choices=list(MAPS), default="mmio",
                     help="memory map to expect (default mmio; flat = the board before the "
                          "memory map is wired)")
+    ap.add_argument("--csr", choices=["auto", "on", "off"], default="auto",
+                    help="should CSR instructions run or halt? (default auto: run if CSR_DATA "
+                         "is connected in CPU core)")
     ap.add_argument("--suite", choices=["normal", "fault", "device", "all"], default="all")
     ap.add_argument("-n", type=int, default=None,
                     help="programs per suite (default: 100 normal, 100 fault, 40 device)")
@@ -1692,6 +1792,7 @@ def main():
         print(f"\nFAIL {label} seed {prog.seed}: {res['fail']}")
         print(f"    details: {d.relative_to(ROOT)}/   rerun: python3 tools/regress.py "
               + ("--map flat " if MAP == "flat" else "")
+              + (f"--csr {args.csr} " if args.csr != "auto" else "")
               + f"--suite {prog.suite} --program {prog.seed}"
               + (f" --kinds {prog.kind}" if prog.suite == "fault" and kinds != all_kinds else ""))
     if len(failures) > args.max_fail:

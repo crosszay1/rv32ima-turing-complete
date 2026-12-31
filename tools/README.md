@@ -99,6 +99,15 @@ address decoder blocks shows up as no write.
   at `0x8000`, every address goes to RAM and there are no address faults. Same programs and
   results as before `--map` existed.
 
+`--csr` says whether CSR instructions should run or halt:
+
+* **auto** (default): run if `CSR unit`'s `CSR_DATA` is connected to something in `CPU core`,
+  else halt. The output says which one it picked.
+* **on**: `normal` programs use all six CSR instructions (`todo.md` §8b) and read every CSR back
+  at the end. ECALL, EBREAK, MRET, WFI and `funct3` = 4 still halt. `time`/`timeh` aren't tested
+  until the timer exists.
+* **off**: every SYSTEM instruction halts.
+
 * **normal**: random programs covering every RV32IMA instruction, edge-case operands,
   loops, calls, odd JALR targets, LR/SC success and failure. With `mmio`, also loads,
   stores, LR/SC and AMOs at I/O addresses that stay unused once the UART, timer and
@@ -116,6 +125,6 @@ address decoder blocks shows up as no write.
 A failure prints the first mismatching tick and writes the program listing, image and a
 side-by-side trace to `build/regress/failures/<suite>[-<kind>]-<seed>/`. Exit code 1 on any failure.
 
-The model in `regress.py` is the spec: when CPU+Board's intended behaviour changes (CSRs, traps,
+The model in `regress.py` is the spec: when CPU+Board's intended behaviour changes (traps, timer,
 devices), change the model and the design constants at the top of the file with it. When the
 timer is built, or the cursor handles newline and backspace, add them to the device suite.
