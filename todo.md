@@ -6,7 +6,7 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-28)
+### Status (2026-12-29)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
 and no known bugs are open in it. The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
@@ -29,20 +29,22 @@ and `Board components/...`. Done since 2026-12-12:
 - Memory map (§8d), done (2026-12-22): the PC resets to `0x80000000`, RAM and I/O are decoded, and an access to an
   address that doesn't exist (`BAD_ADDR`) sets `ERROR` and halts.
 - Power-off (§8f), done (2026-12-22): storing `0x5555` to `0x11100000`, or the power button, halts the CPU.
-- UART (§8f), partly done (2026-12-23): key input and the status register are wired. Printed characters leave the
-  UART but don't go anywhere yet.
+- UART (§8f), mostly done (2026-12-23): key input and the status register are wired, and printed characters show on the
+  screen. Newline, backspace and scrolling aren't built.
 - CSRs (§8b), storage done (2026-12-28, `3d8f056`): `register unit` in `CSR unit parts` stores the CSRs and the privilege
-  bit, and handles the register side of traps and MRET. `CSR unit` is in `CPU core` and makes the halt decision
-  (2026-12-29, §8a), but `register unit` inside it isn't wired up yet.
+  bit, and handles the register side of traps and MRET.
+- CSR operations (§8b), built inside `CSR unit` (2026-12-29, `dcb5910`): all six work when the unit is simulated alone.
+  `CSR unit` is in `CPU core` and makes the halt decision (§8a). Programs can't use CSRs yet: SYSTEM instructions still
+  halt, and the old value doesn't reach rd.
 
-Not handled yet: characters on the screen, and CSRs, traps and the timer (§8).
+Not handled yet: newline on the screen, CSR instructions in the whole CPU, traps and the timer (§8).
 
 ### What's next (in order)
 
-1. **Finish the UART (§8f):** try real keys in game, then build the text writer so output shows on the screen.
-2. UART and power-off tests in `tools/regress.py` (§8f)
-3. CSR unit and CSR instructions (§8b): **in progress.** Storage is done; next is the logic in `CSR unit`, then wiring it
-   into `CPU core`
+1. **Finish the UART (§8f):** try real keys in game, then handle newline, backspace and a full screen.
+2. Simulated keyboard in `tools/regress.py` (§8f)
+3. CSR unit and CSR instructions (§8b): **in progress.** `CSR unit`'s side is done. Next, in the Control unit and
+   `Datapath`: split `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler and the test model (§8h)
 4. Traps and MRET (§8c): ECALL and MRET first, then the faults
 5. Timer and its interrupt (§8e)
 6. Program loading (rest of §8g)
@@ -64,14 +66,25 @@ Alongside that: the in-game tests in Part 2.
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7, REG/MEM HOLD | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. `REG/MEM HOLD` = 1 forces RegWrite and MemWrite to 0 (`68f6e29`). Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
 | Memory Unit | Read data (32), Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | Takes one 32-bit load input (`Read data`, from the board's 32-bit RAM load port via `CPU core`'s `READ_DATA`) and picks the byte or halfword from it by `funct3` and the address. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`); only one source drives `Output`. Stores go out through `CPU core`'s generic pins to the board's 8/16/32-bit store ports, so SB/SH need no read-modify-write. The old RAM-side outputs (`L_8_ENBL`, `S_32_VAL`, …) still exist and reach `CPU core`'s `L_*`/`S_*` pins, which the board doesn't use. Loads and stores simulate correctly; in-game tests are in §14a. No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
-| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD, ERROR_IN | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; on the board the `Power system` drives it. `ERROR_IN` does set `ERROR`; `BAD_ADDR` drives it. The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
+| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD, ERROR_IN, TIME (64), MITP | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; on the board the `Power system` drives it. `ERROR_IN` does set `ERROR`; `BAD_ADDR` drives it. `TIME` and `MITP` go to `CSR unit`; the board doesn't drive them yet (§8e). The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
 | `Address decoder` (`Board components/`) | Address, Mem access, Read enable, Write enable | RAM, IO, UART, TIMER, POWER, BAD_ADDR, RAM_LOAD_EN, RAM_STORE_EN | See §8d. `IO` and `TIMER` aren't used yet. |
 | `Power system` (`Board components/`) | Write enable, Power, Store data, Power button | HOLD | See §8f. Halts from a register, so the halt starts on the tick after the store. |
 | `UART system` (`Board components/`) | ADDRESS, UART, WRITE ENABLE, STORE DATA, Read Enable, Event data, Event waiting | PRINT_ENABLE, PRINT_CHAR, Read next, Read data | See §8f. `Read data` goes to the load mux on `CPU+Board`. |
+| `Screen cursor` (`Board components/`) | PRINT_ENABLE | (unlabeled, 12 bits) | The text RAM address for the next character. Goes up by 1 per print and wraps to 0 after 3840. |
+| `CSR unit` | INSTRUCTION, PC, RS1, ADDRESS, TARGET, ILLEGAL_OP, BAD_PC, BAD_MEM, BAD_ADDR, IS_LR, HOLD, TIME, MITP | CSR_DATA, KILL, STOP, UNHANDLED, REDIRECT, REDIRECT_PC | See §8a and §8b. `PC`, `ADDRESS`, `TARGET` and `IS_LR` are for traps and aren't used inside yet. `REDIRECT` and `REDIRECT_PC` aren't driven, and `CSR_DATA` goes nowhere in `CPU core`. |
 
 ---
 
 ## 0. Simulation results
+
+### 2026-12-29, commit `1bf47f3`
+
+`tools/regress.py` passes locally, 240/240 in the default run: 100 normal, 100 fault and 40 device (UART printing, the
+screen and power-off). It doesn't cover CSR instructions; it still expects them to halt.
+
+**`CSR unit` alone** (one-off simulation of the Verilog export): all six CSR operations write the right value to
+`mscratch` and output the old one. Set/clear with `rs1` field 0, `funct3` 0 and 4, and killed instructions write nothing.
+`minstret` counts instructions, and stops while `HOLD` is on.
 
 ### 2026-12-23, commit `06756c6`
 
@@ -146,7 +159,7 @@ Opcodes to recognize: `0110011` OP, `0010011` OP-IMM, `0000011` LOAD, `0100011` 
 ## 5. Memory and load/store unit: built, program loading works
 
 - [x] Build the memory map in §8d.
-- [ ] Memory-mapped I/O: power-off and key input done, screen output and timer to do (§8e, §8f).
+- [ ] Memory-mapped I/O: power-off, key input and printing to the screen done, timer to do (§8e).
 
 ## 6. A extension: memory side (done 2026-12-17)
 
@@ -257,6 +270,9 @@ Still to do:
 writes of every CSR, the 64-bit counters (including the carry and the high-half write bug, fixed in `cee2d8d`), the write
 enable, `mip`, `time`/`timeh`, trap entry from machine and user mode, and MRET.
 
+**State on 2026-12-29 (`dcb5910`):** the CSR operations are built in `CSR unit` and work in simulation (§0). What's left
+for CSR instructions is outside it: the Control unit and `Datapath` items below.
+
 To build:
 
 - [x] Store the registers in this table (`register unit`). They reset to 0. Only the bits that matter are kept, except in
@@ -280,18 +296,21 @@ To build:
   - `0xB00` / `0xB02`: low halves of the writable `mcycle` / `minstret` counters, high halves at `0xB80` / `0xB82`.
     Read-only copies at `0xC00` / `0xC02` / `0xC80` / `0xC82`.
   - `0xC01` / `0xC81`: low / high half of `mtime` (§8e)
-- [ ] Wire up **`register unit`** inside `CSR unit`. `CSR unit` is in `CPU core`, but its `PC`, `RS1`, `ADDRESS`,
-      `TARGET`, `IS_LR`, `TIME` and `MITP` inputs and its `CSR_DATA` and `REDIRECT` outputs aren't connected yet.
-- [ ] **Drive the write enable:** off when the instruction isn't a CSR op, when it's killed (§8c), and for set/clear with
+- [x] Wire up **`register unit`** inside `CSR unit` for reads and writes (`dcb5910`), and connect all of `CSR unit`'s inputs
+      in `CPU core` (`394783d`). The trap and MRET pins are still open (§8c).
+- [x] **Drive the write enable:** off when the instruction isn't a CSR op, when it's killed, and for set/clear with
       `rs1` field 0.
-- [ ] **Drive `64 bit count`:** on for every instruction, off while the CPU is halted.
+- [x] **Drive `64 bit count`:** `NOT KILL`, so on for every instruction and off while the CPU is halted.
+      Once traps exist, `KILL` also turns on for a trapped instruction, so `mcycle` will skip that tick too. It
+      should count it; `minstret` shouldn't.
+- [ ] Delete the unconnected 8-bit delay line in `CSR unit`.
 - [x] Any other CSR reads as 0 and ignores writes. The spec says to trap; this is
       simpler, and can be tightened later.
 - [x] Add a **privilege** register next to them. Built as 1 bit, inverted: 0 = machine, 1 = user, so it resets to
       machine mode. It isn't a CSR, so
       programs can't read it directly.
-- [ ] Decode the instructions: opcode `1110011` with `funct3` ≠ 0. The CSR address is `csr_addr`, which the
-      Instruction Decoder already outputs.
+- [x] Decode the instructions (`dcb5910`): opcode `1110011` with `funct3` ≠ 0 and ≠ 4. `CSR unit` takes the
+      CSR address straight from the instruction, so the Instruction Decoder's `csr_addr` isn't used.
 
   | funct3 | Instruction | New CSR value |
   |---|---|---|
@@ -302,11 +321,12 @@ To build:
   - `x` is rs1's value, or for funct3 5–7 the 5-bit `rs1` field itself, zero-extended
   - rd always gets the **old** value
   - CSRRS/CSRRC and their immediate forms don't write the CSR when the `rs1` field is 0
-  - `funct3` = 4 is illegal
+  - `funct3` = 4 is illegal (it writes nothing now; trapping on it is part of §8c)
 - [ ] Control unit: turn on RegWrite for CSR instructions (it's off for all of SYSTEM now).
 - [ ] Control unit: **split `Halt`**. It's `SYSTEM OR unknown opcode` now. SYSTEM must stop halting, and
       only `unknown opcode` goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
-- [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken).
+- [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken), and
+      connect `CSR_DATA` to it in `CPU core`.
 - [ ] Optional, privilege checks: trap (cause 2) when user mode accesses a machine CSR (address bits 9:8 ≠ 0) or runs MRET,
       and when it reads a counter that `mcounteren` doesn't allow. Nothing stops these now. Only needed to protect against
       untrusted user code.
@@ -393,12 +413,14 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
 ## 8e. Timer
 
-Nothing is built yet, and the address decoder's `TIMER` output isn't connected. `CSR unit` takes `TIME` and `MITP` as inputs.
+Nothing is built yet, and the address decoder's `TIMER` output isn't connected. The CPU side is ready: `CPU core` has `TIME` and
+`MITP` input pins, wired through `CSR unit` to `register unit` (`394783d`).
 
 - [ ] **`mtime`**: a 64-bit counter. Add 1 every tick, so time is measured in instructions.
 - [ ] **`mtimecmp`**: a 64-bit register written as two 32-bit halves. Reset it to all ones so nothing fires at boot.
 - [ ] Pending = `mtime >= mtimecmp`, compared as **unsigned** 64-bit. It's a level, not a latch: it turns off when
       a program writes a later `mtimecmp`.
+- [ ] Connect `mtime` and pending to `CPU core`'s `TIME` and `MITP` on `CPU+Board`.
 - [ ] Take the interrupt when pending AND `mie` bit 7 AND (`mstatus.MIE` OR privilege = user).
 
 ## 8f. UART and power-off
@@ -411,9 +433,11 @@ Nothing is built yet, and the address decoder's `TIMER` output isn't connected. 
 - [x] All other UART addresses read 0 and ignore writes. No UART interrupt; programs poll it.
 - [ ] Try real keys in game. This relies on the input event part giving the key in the same tick as `Read next`.
 - [ ] Change the `UART` input pin from 32 bits to 1 bit.
-- [ ] **Output:** a store to `0x10000000` puts the low byte on `PRINT_CHAR` with `PRINT_ENABLE` on (done), but both are
-      unconnected. The game has no console part: its screen shows a linked RAM as 96×40 text. Build a **text
-      writer** (cursor, newline, what to do when the screen is full) and a 3840-byte text RAM.
+- [x] **Output:** a store to `0x10000000` prints its low byte on the 96×40 screen (2026-12-23): `Screen cursor` gives the
+      address, and a second RAM on `CPU+Board` holds the text.
+- [ ] **Newline, backspace and a full screen.** The cursor only moves forward one cell and wraps to the top after 3840
+      characters; control characters are stored like any other. Decide what a full screen does (scroll or wrap).
+- [ ] Try `CPU+Board/asm/vibecoded_tetis.asm` in game. It's loaded on the board now, and uses both the keys and the screen.
 - [ ] Add a `Print ready` input for the FPGA (§7a) and show the `0x60` only when it's on. Tie it to 1 in the game.
 
 **Power-off** (`Board components/Power system`):
