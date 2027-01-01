@@ -71,6 +71,12 @@ with Icarus Verilog and uploads it as the `verilog` artifact of each run.
 * `--ram-size 2^32` sets the size of every RAM, whatever the save says (the game lags with a
   2^32-byte RAM, so the save uses a small one). CI exports with 2^32. That
   compiles, but use a smaller size, e.g. `--ram-size 2^16`, to simulate.
+* `--aligned-ram` is for FPGA synthesis. By default a RAM port can start at any byte, as in the
+  game, which synthesis tools can only build out of flip-flops. With this option each access
+  stays inside one 32-bit word and stores become one write port with a byte mask, so tools can use
+  LUT RAM. (Loads still answer in the same tick, so block RAM needs a change to the circuit.) Only use
+  it on boards that block misaligned accesses, as `CPU+Board` does: a misaligned one gives
+  different results from the game. `python3 tools/regress.py --aligned-ram` tests this export.
 
 ## Regression test
 

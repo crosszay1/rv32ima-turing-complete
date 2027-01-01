@@ -1390,7 +1390,10 @@ def main_ram(top):
         found = [r for r in rams if re.search(r"\b%s\[" % re.escape(r), expr)]
         if len(found) == 1:
             return found[0]
-        net = expr if re.fullmatch(r"[A-Za-z_]\w*", expr) else None
+        # a plain net, or a load port's steps with --aligned-ram: "enable ? net : 0", "{net[..], ..}"
+        step = (re.fullmatch(r"([A-Za-z_]\w*)", expr) or re.match(r"\w+ \? ([A-Za-z_]\w*) :", expr)
+                or re.match(r"\{([A-Za-z_]\w*)\[", expr))
+        net = step.group(1) if step else None
     raise SystemExit(f"regress: can't tell which RAM in {TOP} holds the program, found {rams}")
 
 
@@ -1410,6 +1413,10 @@ def ram_store_ports(top, ram):
         if len(addrs) != 1 or [int(w[1]) for w in writes] != list(range(len(writes))):
             raise SystemExit(f"regress: can't read a RAM store port in {TOP}:\n{body}")
         ports.append((en, writes[0][0], [w[2] for w in writes]))
+    # --aligned-ram: one write port with a byte mask; watch each byte lane as its own port
+    for en, lane, addr, val in re.findall(
+            r"if \((\w+\[(\d)\])\) %s\[(\w+) >> 2\]\[\d+:\d+\] <= (.+?);" % re.escape(ram), top):
+        ports.append((en, f"(({addr} & ~32'd3) + {lane})", [val]))
     if not ports:
         raise SystemExit(f"regress: found no store ports on the RAM in {TOP}")
     return ports
@@ -1482,7 +1489,8 @@ def prepare(args):
     else:
         t0 = time.time()
         p = run([sys.executable, "tools/tc2verilog.py", "-v", "--top", TOP,
-                 "--ram-size", str(RAM_SIZE), "-o", str(vfile)])
+                 "--ram-size", str(RAM_SIZE), "-o", str(vfile)]
+                + (["--aligned-ram"] if args.aligned_ram else []))
         log = p.stderr.strip().splitlines()
         (BUILD / "export.log").write_text(p.stderr)
         summary = log[-1] if log else "(no output)"
@@ -1725,6 +1733,8 @@ def main():
                          "supports)")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--verilog", help="use this exported Verilog instead of exporting again")
+    ap.add_argument("--aligned-ram", action="store_true",
+                    help="test the export made with tc2verilog.py --aligned-ram")
     ap.add_argument("--max-fail", type=int, default=10, help="failures to print in detail")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()

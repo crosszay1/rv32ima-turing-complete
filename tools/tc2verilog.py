@@ -26,6 +26,8 @@ Usage:
   --top NAME         only emit NAME (folder name or repo-relative path) and what it uses
   --lib DIR          also search DIR for custom components that PATHs use (repeatable)
   --ram-size BYTES   size of every RAM, e.g. 2^32 (default: the size stored in the save)
+  --aligned-ram      treat every RAM access as aligned to its size, so synthesis tools can
+                     use RAM blocks. Only for boards that block misaligned accesses.
   --check            only report problems (unknown parts, dangling wires, width clashes)
   --strict           exit with status 1 if any schematic had to be skipped
   -v, --verbose      also print warnings (dangling wires, width clashes)
@@ -495,8 +497,9 @@ def const(w, v):
 
 
 class Emitter:
-    def __init__(self, sch, nl, ram_size=None):
+    def __init__(self, sch, nl, ram_size=None, aligned_ram=False):
         self.sch, self.nl = sch, nl
+        self.aligned_ram = aligned_ram  # RAM accesses never cross their own size
         self.ram_size = ram_size  # overrides the size stored in the save
         self.names = Names()
         self.lines, self.decls = [], []
@@ -754,6 +757,12 @@ class Emitter:
         self.decls.append("    localparam %s_ADDR_WIDTH = %d;  // %d bytes" % (m, aw, size))
         self.decls.append("    reg [31:0] %s_mem [0:(1<<(%s_ADDR_WIDTH-2))-1];" % (m, m))
         L = self.lines
+        if self.aligned_ram:
+            if all(self.port_bytes(p) in (1, 2, 4) for p in mine):
+                self.emit_aligned_ports(m, mine, aw, little)
+                return
+            nl.report(self.sch, "RAM '%s' has a port that isn't 1, 2 or 4 bytes wide; "
+                      "--aligned-ram ignored for it" % m, level="warn")
         for p in mine:
             w = p["pins"][-1][3] if p["kind"] == "store_port" else self.pin(p, "out")[3]
             nbytes = max(1, (w + 7) // 8)
@@ -776,6 +785,58 @@ class Emitter:
                     writes.append("%s <= %s[%d:%d];" % (tgt, val, b * 8 + 7, b * 8))
                 L.append("    always @(posedge clk)\n        if (%s) begin\n            %s\n        end"
                          % (self.inp(p, "enable"), "\n            ".join(writes)))
+
+    def port_bytes(self, p):
+        w = self.pin(p, "value" if p["kind"] == "store_port" else "out")[3]
+        return max(1, (w + 7) // 8)
+
+    def emit_aligned_ports(self, m, ports, aw, little):
+        """Load/store ports for --aligned-ram: each access touches a single 32-bit word.
+
+        A load shifts its word down to the addressed byte, so a wide port can still serve a
+        narrower load. Stores that share an address become one write port with a byte mask;
+        if two of them write the same byte in one tick, the later port wins.
+        """
+        stores = collections.OrderedDict()  # address expression -> its store ports
+        for p in ports:
+            n = self.port_bytes(p)
+            addr = self.inp(p, "address", aw)
+            if p["kind"] == "store_port":
+                p["name"] = self.names.take(ident(p["c"]["label"] or "store", "store"))
+                stores.setdefault(addr, []).append(p)
+                continue
+            p["name"] = self.names.take(ident(p["c"]["label"] or "load", "load"))
+            w = self.pin(p, "out")[3]
+            a = self.tmp(p, "addr", aw, addr)
+            word = self.tmp(p, "word", 32, "%s_mem[%s >> 2] >> {%s[1:0], 3'b0}" % (m, a, a))
+            order = range(n - 1, -1, -1) if little else range(n)
+            data = self.tmp(p, "bytes", n * 8, "{%s}" % ", ".join(
+                "%s[%d:%d]" % (word, b * 8 + 7, b * 8) for b in order))
+            self.out(p, "out", "%s ? %s : %s" % (self.inp(p, "enable"), fit(data, n * 8, w), const(w, 0)))
+        for addr, group in stores.items():
+            first = group[0]
+            a = self.tmp(first, "addr", aw, addr)
+            masks, datas = [], []
+            for p in group:
+                n = self.port_bytes(p)
+                val = self.tmp(p, "val", n * 8, self.inp(p, "value", n * 8))
+                order = range(n - 1, -1, -1) if little else range(n)
+                data = "{%s}" % ", ".join("%s[%d:%d]" % (val, b * 8 + 7, b * 8) for b in order)
+                # repeat narrow data on every lane; the mask picks the lanes written
+                datas.append(self.tmp(p, "lanes", 32, "{%d{%s}}" % (4 // n, data)))
+                mask = {1: "4'b0001 << %s[1:0]" % a, 2: "4'b0011 << {%s[1], 1'b0}" % a, 4: "4'b1111"}[n]
+                masks.append(self.tmp(p, "mask", 4, "%s ? (%s) : 4'b0000" % (self.inp(p, "enable"), mask)))
+            we = self.tmp(first, "we", 4, " | ".join(masks))
+            lanes = []
+            for i in range(3, -1, -1):
+                e = "%s[%d:%d]" % (datas[0], i * 8 + 7, i * 8)
+                for mask, data in zip(masks[1:], datas[1:]):
+                    e = "%s[%d] ? %s[%d:%d] : %s" % (mask, i, data, i * 8 + 7, i * 8, e)
+                lanes.append(e)
+            wd = self.tmp(first, "wdata", 32, "{%s}" % ", ".join(lanes))
+            self.lines.append("    always @(posedge clk) begin\n%s\n    end" % "\n".join(
+                "        if (%s[%d]) %s_mem[%s >> 2][%d:%d] <= %s[%d:%d];"
+                % (we, i, m, a, i * 8 + 7, i * 8, wd, i * 8 + 7, i * 8) for i in range(4)))
 
     def text(self, module, needs_clock, note=""):
         ports = []
@@ -819,7 +880,7 @@ def prepare_ports(sch):
     sch.base_ports = ports
 
 
-def export(paths, root, top=None, libs=(), ram_size=None):
+def export(paths, root, top=None, libs=(), ram_size=None, aligned_ram=False):
     problems = []
 
     def report(sch, msg, level="error"):
@@ -923,7 +984,7 @@ def export(paths, root, top=None, libs=(), ram_size=None):
                     drivers = [(ci, pi) for ci, pi in nl.nets[pin[4]]["pins"] if nl.comps[ci]["pins"][pi][0] == "out"]
                     if drivers and not any(nl.always_on(*d) for d in drivers):
                         mod.switched.add(port)
-            em = Emitter(s, nl, ram_size)
+            em = Emitter(s, nl, ram_size, aligned_ram)
             em.emit()
             note = "" if not forced else "  (widths: %s)" % ", ".join(
                 "%s=%d" % kv for kv in sorted(forced.items()))
@@ -962,13 +1023,15 @@ def main(argv=None):
                     help="extra folder searched for custom components used by PATHs")
     ap.add_argument("--ram-size", type=ram_size_arg, metavar="BYTES",
                     help="size of every RAM, e.g. 2^32 (default: the size stored in the save)")
+    ap.add_argument("--aligned-ram", action="store_true",
+                    help="make RAMs synthesizable as RAM blocks; only for boards that block misaligned accesses")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true", help="also print every warning")
     a = ap.parse_args(argv)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     paths = a.paths or [root]
-    modules, problems = export(paths, root, a.top, a.lib, a.ram_size)
+    modules, problems = export(paths, root, a.top, a.lib, a.ram_size, a.aligned_ram)
     for level, where, msg in problems:
         if level == "error" or a.verbose or a.check:
             print("%s: %s: %s" % (level, where, msg), file=sys.stderr)
