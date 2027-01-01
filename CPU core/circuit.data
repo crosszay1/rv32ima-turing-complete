@@ -3,7 +3,7 @@
   "version": 16,
   "custom_id": 280587675687891374,
   "unused_u32": 0,
-  "gate": 278874,
+  "gate": 278938,
   "delay": 5893,
   "menu_visible": true,
   "clock_speed": 100000,
@@ -229,7 +229,7 @@
     {"color": 3, "comment": "", "start": [16, -115], "segments": [[0, 18]]},
     {"color": 4, "comment": "", "start": [0, 102], "segments": [[0, 34]]},
     {"color": 4, "comment": "", "start": [0, 102], "segments": [[6, 6]]},
-    {"color": 4, "comment": "", "start": [34, 91], "segments": [[2, 11]]},
+    {"color": 4, "comment": "", "start": [34, 92], "segments": [[2, 10]]},
     {"color": 4, "comment": "", "start": [0, 96], "segments": [[4, 11]]},
     {"color": 5, "comment": "", "start": [-9, 86], "segments": [[2, 11]]},
     {"color": 5, "comment": "", "start": [-9, 86], "segments": [[0, 26]]},
@@ -647,6 +647,10 @@
     {"color": 3, "comment": "", "start": [61, 82], "segments": [[0, 2]]},
     {"color": 1, "comment": "", "start": [16, 95], "segments": [[0, 41]]},
     {"color": 1, "comment": "", "start": [57, 95], "segments": [[6, 2]]},
-    {"color": 1, "comment": "", "start": [57, 93], "segments": [[0, 6]]}
+    {"color": 1, "comment": "", "start": [57, 93], "segments": [[0, 6]]},
+    {"color": 5, "comment": "", "start": [72, 76], "segments": [[2, 5]]},
+    {"color": 5, "comment": "", "start": [72, 76], "segments": [[4, 41]]},
+    {"color": 5, "comment": "", "start": [31, 91], "segments": [[0, 3]]},
+    {"color": 5, "comment": "CSR_DATA", "start": [31, 91], "segments": [[6, 15]]}
   ]
 }
