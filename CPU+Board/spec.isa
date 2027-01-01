@@ -81,6 +81,28 @@ t5 11110
 x31 11111
 t6 11111
 
+csr
+mstatus 001100000000
+misa 001100000001
+mie 001100000100
+mtvec 001100000101
+mcounteren 001100000110
+mscratch 001101000000
+mepc 001101000001
+mcause 001101000010
+mtval 001101000011
+mip 001101000100
+mcycle 101100000000
+minstret 101100000010
+mcycleh 101110000000
+minstreth 101110000010
+cycle 110000000000
+time 110000000001
+instret 110000000010
+cycleh 110010000000
+timeh 110010000001
+instreth 110010000010
+
 [instructions]
 
 ; ---------- Upper immediates ----------
@@ -490,6 +512,32 @@ ebreak
 000000000001 00000 000 00000 1110011
 # Breakpoint. Halts this CPU.
 
+; ---------- CSRs (%c is a CSR name or its number) ----------
+
+csrrw %d(register), %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 001 %d[4:0] 1110011
+# %d = old %c, then store %x there.
+
+csrrs %d(register), %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 010 %d[4:0] 1110011
+# %d = old %c, then store old OR %x there.
+
+csrrc %d(register), %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 011 %d[4:0] 1110011
+# %d = old %c, then store old AND NOT %x there.
+
+csrrwi %d(register), %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 101 %d[4:0] 1110011
+# %d = old %c, then store %imm there.
+
+csrrsi %d(register), %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 110 %d[4:0] 1110011
+# %d = old %c, then store old OR %imm there.
+
+csrrci %d(register), %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 111 %d[4:0] 1110011
+# %d = old %c, then store old AND NOT %imm there.
+
 ; ---------- Pseudo-instructions: one word ----------
 
 nop
@@ -523,6 +571,34 @@ sltz %d(register), %x(register)
 sgtz %d(register), %x(register)
 0000000 %x[4:0] 00000 010 %d[4:0] 0110011
 # %d = 1 if %x > 0, else 0. Same as: slt %d, x0, %x
+
+csrr %d(register), %c:U12(csr | immediate)
+%c[11:0] 00000 010 %d[4:0] 1110011
+# %d = %c. Same as: csrrs %d, %c, x0
+
+csrw %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 001 00000 1110011
+# %c = %x. Same as: csrrw x0, %c, %x
+
+csrs %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 010 00000 1110011
+# %c = %c OR %x. Same as: csrrs x0, %c, %x
+
+csrc %c:U12(csr | immediate), %x(register)
+%c[11:0] %x[4:0] 011 00000 1110011
+# %c = %c AND NOT %x. Same as: csrrc x0, %c, %x
+
+csrwi %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 101 00000 1110011
+# %c = %imm. Same as: csrrwi x0, %c, %imm
+
+csrsi %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 110 00000 1110011
+# %c = %c OR %imm. Same as: csrrsi x0, %c, %imm
+
+csrci %c:U12(csr | immediate), %imm:U5(immediate)
+%c[11:0] %imm[4:0] 111 00000 1110011
+# %c = %c AND NOT %imm. Same as: csrrci x0, %c, %imm
 
 ; ---------- Pseudo-instructions: li is one word if the value fits in 12 signed bits, else two ----------
 
