@@ -280,6 +280,8 @@
     {"color": 2, "comment": "", "start": [88, 96], "segments": [[2, 4]]},
     {"color": 2, "comment": "", "start": [98, 96], "segments": [[4, 10]]},
     {"color": 2, "comment": "", "start": [98, 96], "segments": [[6, 80]]},
-    {"color": 2, "comment": "", "start": [98, 16], "segments": [[4, 7]]}
+    {"color": 2, "comment": "", "start": [98, 16], "segments": [[4, 7]]},
+    {"color": 6, "comment": "", "start": [75, 28], "segments": [[2, 57]]},
+    {"color": 6, "comment": "", "start": [75, 85], "segments": [[0, 1]]}
   ]
 }

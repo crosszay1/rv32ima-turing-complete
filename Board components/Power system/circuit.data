@@ -4,7 +4,7 @@
   "custom_id": 3701285851252550241,
   "unused_u32": 0,
   "gate": 208,
-  "delay": 15,
+  "delay": 14,
   "menu_visible": true,
   "clock_speed": 10000,
   "dependencies": [],
