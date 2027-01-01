@@ -122,6 +122,7 @@ PINS = {
     "static_indexer": [I("in", -2, 0, "A"), O("out", 2, 0)],
     "register_bit": [I("save", -3, -1, 1), I("in", -3, 0, 1), O("out", 3, 0, 1)],
     "register_word": [I("save", -3, -1, 1), I("in", -3, 0), O("out", 3, 0)],
+    "time": [O("out", 2, 0)],
     "counter": [I("overwrite", -3, -1, 1), I("value", -3, 0), O("out", 3, 0)],
     "delay_line_bit": [I("in", -3, 0, 1), O("out", 3, 0, 1)],
     "delay_line_word": [I("in", -3, 0), O("out", 3, 0)],
@@ -137,10 +138,11 @@ PINS = {
 }
 
 # Left out of the Verilog. Wires driven only by one of these read as 0, so a push_button is
-# never pressed and a keyboard (the game's input event part) never has an event waiting.
+# never pressed and a keyboard (the game's input event part) never has an event waiting. The
+# time part reads 0 until the timer is built and tested (todo.md 8e).
 IGNORED = {"probe_memory_bit", "probe_memory_word", "probe_wire_bit", "probe_wire_word",
-           "screen", "static_value", "push_button", "keyboard"}
-CLOCKED = {"register_bit", "register_word", "counter", "delay_line_bit", "delay_line_word", "ram"}
+           "screen", "static_value", "push_button", "keyboard", "time"}
+CLOCKED = {"register_bit", "register_word", "counter", "delay_line_bit", "delay_line_word", "ram", "time"}
 WIDTH_ADAPTS = {"static_indexer", "load_port", "store_port"}  # pins that take any width
 PORT_IN = {"cc_input", "level_input_1_pin", "level_input_word"}
 PORT_OUT = {"cc_output", "level_output_1_pin", "level_output_word"}
@@ -694,6 +696,11 @@ class Emitter:
             q = self.out(comp, "out", None, reg=True)
             L.append("    always @(posedge clk or posedge rst)\n"
                      "        if (rst) %s <= %s;\n        else %s <= %s;" % (q, const(W(), 0), q, i("in")))
+        elif k == "time":  # the game supplies this; in hardware it counts ticks from reset (mtime)
+            q = self.out(comp, "out", None, reg=True)
+            L.append("    always @(posedge clk or posedge rst)\n"
+                     "        if (rst) %s <= %s;\n        else %s <= %s + %s;"
+                     % (q, const(W(), 0), q, q, const(W(), 1)))
         elif k == "counter":
             step = c["settings"][0] if c["settings"] else 1
             q = self.out(comp, "out", None, reg=True)
