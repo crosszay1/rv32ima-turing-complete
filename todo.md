@@ -6,7 +6,7 @@ Three parts: **engineering** (§1–§9), **testing** (§10–§15), and **label
 Finished items and older status notes are removed. For those, including the §1 signal table, the bug write-ups and
 any section number that no longer exists, see the old version: `git show 4c058a8:todo.md`.
 
-### Status (2026-12-30)
+### Status (2027-01-01)
 
 **A working single-cycle RV32IMA CPU.** Every RV32IMA instruction gives the right result in simulation (§0),
 and no known bugs are open in it. The old top level `V0` is split in two: **`CPU core`** is the CPU, and **`CPU+Board`**
@@ -34,23 +34,19 @@ and `Board components/...`. Done since 2026-12-12:
 - CSRs (§8b), storage done (2026-12-28, `3d8f056`): `register unit` in `CSR unit parts` stores the CSRs and the privilege
   bit, and handles the register side of traps and MRET.
 - CSR operations (§8b), built inside `CSR unit` (2026-12-29, `dcb5910`): all six work when the unit is simulated alone.
-  `CSR unit` is in `CPU core` and makes the halt decision (§8a). Programs can't use CSRs yet: SYSTEM instructions still
-  halt, and the old value doesn't reach rd.
-- CSR instructions in the test model (§8h), done (2026-12-30, `7d07fc2`): `tools/regress.py` starts testing them by itself
-  once `CSR_DATA` is connected in `CPU core`.
+  `CSR unit` is in `CPU core` and makes the halt decision (§8a).
+- CSR instructions (§8b), done (2027-01-01, `d0b36e0`): all six work in the whole CPU and are tested by
+  `tools/regress.py`, and the assembler knows them (`a0fecc1`). The other SYSTEM instructions still halt.
 
-Not handled yet: newline on the screen, CSR instructions in the whole CPU, traps and the timer (§8).
+Not handled yet: newline on the screen, traps and the timer (§8).
 
 ### What's next (in order)
 
 1. **Finish the UART (§8f):** try real keys in game, then handle newline, backspace and a full screen.
 2. Simulated keyboard in `tools/regress.py` (§8f)
-3. CSR unit and CSR instructions (§8b): **in progress.** `CSR unit`'s side is done. Next, in the Control unit and
-   `Datapath`: take CSR instructions off `Halt`, turn on RegWrite, and add WB sel 5. Then the assembler (§8h). The test
-   model is ready
-4. Traps and MRET (§8c): ECALL and MRET first, then the faults
-5. Timer and its interrupt (§8e)
-6. Program loading (rest of §8g)
+3. Traps and MRET (§8c): the PC redirect first, then ECALL and MRET, then `KILL` and the faults
+4. Timer and its interrupt (§8e)
+5. Program loading (rest of §8g)
 
 Alongside that: the in-game tests in Part 2.
 
@@ -63,22 +59,30 @@ Alongside that: the in-game tests in Part 2.
 | RV32IMA ALU | A, B, Opcode (5 bit) | Result | 10 base ops, M extension (8 ops), A extension unit (SWAP/MIN/MAX/MINU/MAXU). Opcode table in [`docs/ALU/opcodes.md`](docs/ALU/opcodes.md). Delay is **5855**, mostly from the divider. |
 | JMP-COND unit mk2 | funct3, rs1, rs2, PC, Imm, Branch, Jump, JALR | New PC, Override | Override = (Branch AND condition) OR Jump OR JALR. New PC = PC + Imm, or `(rs1 + Imm) & ~1` for JALR. Replaces the old `JMP-COND unit` (deleted; mk2 kept its custom ID). In-game tests are in §13. |
 | PC register and counter | Ovrw Trigger, Ovrw Value, HOLD | PC, PC+4 | Built from `delay_line_word` + `add` with constant 4. `HOLD` freezes the PC. In `CPU core` it's driven by Halt OR `ERROR` OR the fault signals (§8a) OR the core's own `HOLD` input. Resets to `0x80000000` (`681a18b`). |
-| Datapath | ALU result, Memory output, PC+4, IMM (LUI), SC_FAIL, WB sel (3) | (unlabeled) | The writeback mux. WB sel: 0 = ALU, 1 = memory, 2 = PC+4, 3 = immediate, 4 = SC result. |
+| Datapath | ALU result, Memory output, PC+4, IMM (LUI), SC_FAIL, CSR_DATA, WB sel (3) | (unlabeled) | The writeback mux. WB sel: 0 = ALU, 1 = memory, 2 = PC+4, 3 = immediate, 4 = SC result, 5 = old CSR value. |
 | reservation unit | isSC, isLR, RS1 | SC_FAIL | Stores the LR address and a valid bit. `SC_FAIL` goes to rd and blocks the store. Any SC clears the reservation. No description. |
 | Immediate generator (`Intermediete generator`) | Instruction (32), Format select (3) | Immidiete (32) | B, I, J, S and U sub-components, each feeding a `switch_word` driven by a 3-bit decoder. Format select: **0=B, 1=I, 2=J, 3=S, 4=U**. Values 5–7 aren't used. Has a description. |
 | Control unit (`Control unit`) | Opcode (7), Funct3, Funct5, Funct7, REG/MEM HOLD | Imm format, Regwrite, WB sel, ALU opcode, ALU A select, ALU B select, MemWrite, MemRead, Mem size, Address select, Branch, JALR, Jump, IsAMO, IsLr, IsSc, Halt | Opcode class line decoder feeds one decider per signal (in `parts/deciders`). ALU opcode uses the smaller version in `parts/Minified deciders`. Mem size is `funct3[1:0]`. `REG/MEM HOLD` = 1 forces RegWrite and MemWrite to 0 (`68f6e29`). Committed; the draft copy is still in `Control unit parts & drafts/Control unit`. Simulates correctly; in-game tests are in §10. No description. |
 | Memory Unit | Read data (32), Address (32), Store Data (32), funct3 (3), Enable, Write | Output (32) | Takes one 32-bit load input (`Read data`, from the board's 32-bit RAM load port via `CPU core`'s `READ_DATA`) and picks the byte or halfword from it by `funct3` and the address. Loads go through 8→32 / 16→32 sign or zero extenders (`funct3[2]`); only one source drives `Output`. Stores go out through `CPU core`'s generic pins to the board's 8/16/32-bit store ports, so SB/SH need no read-modify-write. The old RAM-side outputs (`L_8_ENBL`, `S_32_VAL`, …) still exist and reach `CPU core`'s `L_*`/`S_*` pins, which the board doesn't use. Loads and stores simulate correctly; in-game tests are in §14a. No description. |
 | Extenders (`General components/extenders`) | | | 8→32 and 16→32 sign and zero extenders (`b42b786`, shift fix `8e3acb3`), plus the old 32→64 ones moved here. |
-| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD, ERROR_IN, TIME (64), MITP | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; on the board the `Power system` drives it. `ERROR_IN` does set `ERROR`; `BAD_ADDR` drives it. `TIME` and `MITP` go to `CSR unit`; the board doesn't drive them yet (§8e). The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
+| `CPU core` | Instruction, READ_DATA, AMO_DATA, HOLD, ERROR_IN, TIME (64), MITP | PC + FETCH_ENBL, Address, Write_data, Size (2), Read_enable, Write_enable, MEM_ACCESS, AMO_ADDR + AMO_ENBL, ERROR, Current PC, INSTRUCTION | The whole CPU without the RAM. `HOLD` is ORed with the Control unit's Halt into the PC HOLD and REG/MEM HOLD, but doesn't set `ERROR`; on the board the `Power system` drives it. `ERROR_IN` does set `ERROR`; `BAD_ADDR` drives it. `TIME` and `MITP` go to `CSR unit`. The board drives `TIME` from the game's `time` part; nothing drives `MITP` yet (§8e). The old `L_*`/`S_*` pins are left over and unconnected (§8d). |
 | `Address decoder` (`Board components/`) | Address, Mem access, Read enable, Write enable | RAM, IO, UART, TIMER, POWER, BAD_ADDR, RAM_LOAD_EN, RAM_STORE_EN | See §8d. `IO` and `TIMER` aren't used yet. |
 | `Power system` (`Board components/`) | Write enable, Power, Store data, Power button | HOLD | See §8f. Halts from a register, so the halt starts on the tick after the store. |
 | `UART system` (`Board components/`) | ADDRESS, UART, WRITE ENABLE, STORE DATA, Read Enable, Event data, Event waiting | PRINT_ENABLE, PRINT_CHAR, Read next, Read data | See §8f. `Read data` goes to the load mux on `CPU+Board`. |
 | `Screen cursor` (`Board components/`) | PRINT_ENABLE | (unlabeled, 12 bits) | The text RAM address for the next character. Goes up by 1 per print and wraps to 0 after 3840. |
-| `CSR unit` | INSTRUCTION, PC, RS1, ADDRESS, TARGET, ILLEGAL_OP, BAD_PC, BAD_MEM, BAD_ADDR, IS_LR, HOLD, TIME, MITP | CSR_DATA, KILL, STOP, UNHANDLED, REDIRECT, REDIRECT_PC | See §8a and §8b. `PC`, `ADDRESS`, `TARGET` and `IS_LR` are for traps and aren't used inside yet. `REDIRECT` and `REDIRECT_PC` aren't driven, and `CSR_DATA` goes nowhere in `CPU core`. |
+| `CSR unit` | INSTRUCTION, PC, RS1, ADDRESS, TARGET, ILLEGAL_OP, BAD_PC, BAD_MEM, BAD_ADDR, IS_LR, HOLD, TIME, MITP | CSR_DATA, KILL, STOP, UNHANDLED, REDIRECT, REDIRECT_PC | See §8a and §8b. `PC`, `ADDRESS`, `TARGET` and `IS_LR` are for traps and aren't used inside yet. `REDIRECT` and `REDIRECT_PC` aren't driven. `CSR_DATA` goes to the `Datapath`. |
 
 ---
 
 ## 0. Simulation results
+
+### 2027-01-01, commit `905163c`
+
+`tools/regress.py` passes, 240/240 in the default run, locally and in CI. This is the first run where CSR instructions
+have to work in the whole CPU instead of halting. `TIME` reads as 0 in the export, and `time`/`timeh` aren't tested.
+
+**Assembler** (`a0fecc1`): the bit patterns of the CSR instructions in `CPU+Board/spec.isa` match the encoder in
+`tools/regress.py`. Not loaded in the game yet.
 
 ### 2026-12-30, commit `7d07fc2`
 
@@ -241,7 +245,8 @@ What the CPU did on 2026-12-17, before these commits (rows marked **Now halts** 
 - Still in `CPU core`: the `BAD_PC` and `BAD_MEM` checks, and the `ERROR` register, which latches `UNHANDLED`. The unit's
   `HOLD` input is the core's `HOLD` pin OR `ERROR`.
 - `STOP` goes to the PC's `HOLD`. `KILL` goes to the Control unit's `REG/MEM HOLD` and blocks `Read_enable`.
-- `ILLEGAL_OP` is the Control unit's whole `Halt` for now, so it includes SYSTEM (§8b takes CSR instructions off it, §8c the rest).
+- `ILLEGAL_OP` is the Control unit's whole `Halt` for now, so it includes SYSTEM except the CSR instructions
+  (§8c takes the rest off it).
 
 Still to do:
 
@@ -281,8 +286,9 @@ Still to do:
 writes of every CSR, the 64-bit counters (including the carry and the high-half write bug, fixed in `cee2d8d`), the write
 enable, `mip`, `time`/`timeh`, trap entry from machine and user mode, and MRET.
 
-**State on 2026-12-29 (`dcb5910`):** the CSR operations are built in `CSR unit` and work in simulation (§0). What's left
-for CSR instructions is outside it: the Control unit and `Datapath` items below.
+**State on 2026-12-29 (`dcb5910`):** the CSR operations are built in `CSR unit` and work in simulation (§0).
+
+**State on 2027-01-01 (`d0b36e0`):** CSR instructions work in the whole CPU (§0). Only the optional privilege checks are left.
 
 To build:
 
@@ -333,14 +339,11 @@ To build:
   - rd always gets the **old** value
   - CSRRS/CSRRC and their immediate forms don't write the CSR when the `rs1` field is 0
   - `funct3` = 4 is illegal (it writes nothing now; trapping on it is part of §8c)
-- [ ] Control unit: turn on RegWrite for CSR instructions, `SYSTEM AND funct3[1:0] ≠ 0` (it's off for all of SYSTEM now).
-- [ ] Control unit: **take CSR instructions off `Halt`**. It's `SYSTEM OR unknown opcode` now. Make it
-      `unknown opcode OR (SYSTEM AND funct3[1:0] = 0)`. ECALL, EBREAK, MRET, WFI and the illegal `funct3` = 4 must
+- [x] Control unit: RegWrite is on for CSR instructions, `SYSTEM AND funct3[1:0] ≠ 0` (`387a376`, `a8e054f`).
+- [x] Control unit: CSR instructions are off `Halt` (`8c9a0d5`). ECALL, EBREAK, MRET, WFI and the illegal `funct3` = 4
       keep halting until traps exist (§8c): every `tools/regress.py` program ends with an ECALL that has to halt.
       `Halt` still goes to `CSR unit`'s `ILLEGAL_OP` (the unit finds `BAD_LOW` itself).
-- [ ] `Datapath`: add a writeback input for the old CSR value, as **WB sel = 5** (0–4 are taken), and
-      connect `CSR_DATA` to it in `CPU core`. That connection also makes `tools/regress.py` expect CSR instructions
-      to run, so do the two Control unit items above in the same commit, or CI fails.
+- [x] `Datapath`: the old CSR value is **WB sel = 5** (`c0a8024`), connected to `CSR_DATA` in `CPU core` (`d0b36e0`).
 - [ ] Optional, privilege checks: trap (cause 2) when user mode accesses a machine CSR (address bits 9:8 ≠ 0) or runs MRET,
       and when it reads a counter that `mcounteren` doesn't allow. Nothing stops these now. Only needed to protect against
       untrusted user code.
@@ -427,10 +430,12 @@ A trap jumps to the handler at `mtvec` instead of finishing the current instruct
 
 ## 8e. Timer
 
-Nothing is built yet, and the address decoder's `TIMER` output isn't connected. The CPU side is ready: `CPU core` has `TIME` and
+Only the time source is there: the game's `time` part drives `TIME` on `CPU+Board` (2027-01-01, `d8416fe`). The address
+decoder's `TIMER` output isn't connected. The CPU side is ready: `CPU core` has `TIME` and
 `MITP` input pins, wired through `CSR unit` to `register unit` (`394783d`).
 
-- [ ] **`mtime`**: a 64-bit counter. Add 1 every tick, so time is measured in instructions.
+- [ ] **`mtime`**: a 64-bit counter. Add 1 every tick, so time is measured in instructions. Decide whether the `time` part
+      replaces it; `TIME` and the `mtimecmp` comparison must use the same source.
 - [ ] **`mtimecmp`**: a 64-bit register written as two 32-bit halves. Reset it to all ones so nothing fires at boot.
 - [ ] Pending = `mtime >= mtimecmp`, compared as **unsigned** 64-bit. It's a level, not a latch: it turns off when
       a program writes a later `mtimecmp`.
@@ -475,14 +480,16 @@ Nothing is built yet, and the address decoder's `TIMER` output isn't connected. 
 
 ## 8h. Tools
 
-- [ ] Add CSRRW/S/C, CSRRWI/SI/CI, MRET and WFI to `CPU+Board/spec.isa` (and its copy `CPU core/spec.isa`). They
-      only have FENCE and ECALL-style instructions now.
-- [x] Add the CSRs and all six CSR instructions to the model in `tools/regress.py` (`7d07fc2`). `--csr auto` (the default)
-      tests them once `CSR_DATA` is connected in `CPU core`; `--csr on` / `off` overrides that.
+- [x] Add CSRRW/S/C and CSRRWI/SI/CI to `CPU+Board/spec.isa` (`a0fecc1`), with the `csrr`/`csrw`/`csrs`/`csrc` shorthands.
+      CSRs can be given by name or number.
+- [ ] Try the CSR instructions in the game's assembler.
+- [ ] Add MRET and WFI to `CPU+Board/spec.isa` (with §8c; they still halt).
+- [x] Add the CSRs and all six CSR instructions to the model in `tools/regress.py` (`7d07fc2`). Tested by
+      default since `CSR_DATA` was connected (`d0b36e0`); `--csr on` / `off` overrides that.
 - [ ] Add traps, MRET and WFI to the model (§8c). It still expects ECALL, EBREAK, MRET and WFI to halt.
 - [ ] Add `time` / `timeh` and a pending `mip` to the model once the timer exists (§8e).
-- [x] `tc2verilog.py` exports a board with the push button and the keyboard (input event part). Both are left out, so the
-      button is never pressed and no key is ever waiting.
+- [x] `tc2verilog.py` exports a board with the push button, the keyboard (input event part) and the `time` part
+      (`905163c`). They're left out, so the button is never pressed, no key is ever waiting and `TIME` is 0.
 
 ## 9. Top-level CPU
 
@@ -604,6 +611,6 @@ decider (minified version). Opcode table: [`docs/ALU/opcodes.md`](docs/ALU/opcod
       `CPU components/Intermediete generator` (and the draft inside the parts folder is too). Its output pin
       and description also spell it "Immidiete". Check in-game that nothing that depends on it breaks.
 - [ ] Delete `CPU components/Memory Unit/spec.isa`. It's TC's sample ISA file (mov/jmp), not part of
-      this project. (`CPU+Board/spec.isa` and `CPU core/spec.isa` are the RV32IMA definition, so keep them.)
+      this project. (`CPU+Board/spec.isa` is the RV32IMA definition, so keep it.)
 - [ ] Decide whether to keep the draft `Control unit parts & drafts/Control unit` now that the finished
       copy lives in `CPU components/Control unit`, or delete it so the two don't drift apart.
